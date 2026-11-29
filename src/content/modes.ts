@@ -63,4 +63,21 @@ export const MODES: ModeDef[] = [
       { name: 'つくばセンター', x: 931, z: 2616, alt: 90 },
     ],
   },
+  {
+    id: 'dash',
+    name: 'キャンパス早まわり',
+    icon: 'tour',
+    description: '大学会館から図書館、T-Dome をめぐる 6 つのリングを、4 分以内に回りきる。',
+    objective: '4 分以内に、リングを順番にくぐる',
+    timeLimit: 240,
+    wind: 0.9,
+    checkpoints: [
+      { name: '滑走路の上空', x: 50, z: -1450, alt: 110 },
+      { name: '中央図書館', x: -59, z: -347, alt: 100 },
+      { name: '大学会館', x: -8, z: 61, alt: 80 },
+      { name: 'T-Dome', x: 321, z: 192, alt: 85 },
+      { name: '体育エリア', x: 560, z: -150, alt: 100 },
+      { name: '一の矢の上空', x: -380, z: -1420, alt: 130 },
+    ],
+  },
 ];
