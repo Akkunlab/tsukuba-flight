@@ -294,6 +294,31 @@ const SHAPES: Record<string, Builder> = {
     };
   },
 
+  broom(color) {
+    const g = new THREE.Group();
+    const wood = std(color, 0.7, 0);
+    const straw = std(0xc9a24a, 0.95, 0);
+    const bind = std(0x3b2a1a, 0.8, 0);
+    const cloth = std(0x20222e, 0.8, 0);
+    g.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 4.6, 10).rotateX(Math.PI / 2), wood, 0, 1.2, -0.4));
+    g.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.35, 10).rotateX(Math.PI / 2), bind, 0, 1.2, 1.7));
+    const bristles = mesh(new THREE.ConeGeometry(0.5, 1.7, 14).rotateX(-Math.PI / 2), straw, 0, 1.2, 2.75);
+    bristles.scale.set(1, 0.8, 1);
+    g.add(bristles);
+    g.add(mesh(new THREE.CapsuleGeometry(0.28, 0.7, 4, 10), cloth, 0, 1.95, -0.3));
+    g.add(mesh(new THREE.SphereGeometry(0.22, 12, 10), std(0xe0b090, 0.7), 0, 2.65, -0.25));
+    g.add(mesh(new THREE.ConeGeometry(0.34, 0.6, 12), cloth, 0, 3.0, -0.25));
+    g.add(mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.04, 14), cloth, 0, 2.78, -0.25));
+    for (const s of [-1, 1]) g.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.8, 8), cloth, s * 0.2, 1.3, -0.1));
+    return {
+      group: g,
+      spinners: [],
+      discs: [],
+      flames: [],
+      tail: new THREE.Vector3(0, 1.2, 3.5),
+    };
+  },
+
   balloon(color) {
     const g = new THREE.Group();
     const stripe = canvasTexture(256, 64, (c) => {
