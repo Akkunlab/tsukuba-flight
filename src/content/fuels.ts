@@ -62,4 +62,14 @@ export const FUELS: FuelDef[] = [
     trailColor: '#d6fff0',
     tone: 1.4,
   },
+  {
+    id: 'tea',
+    name: '研究室の緑茶',
+    icon: 'tea',
+    description: 'ほどよく長持ち、ほどよく力が出る。',
+    capacity: 1.25,
+    power: 1.05,
+    trailColor: '#a8c97a',
+    tone: 1.05,
+  },
 ];

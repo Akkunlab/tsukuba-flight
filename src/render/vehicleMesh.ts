@@ -319,6 +319,47 @@ const SHAPES: Record<string, Builder> = {
     };
   },
 
+  carpet(color) {
+    const g = new THREE.Group();
+    const cloth = canvasTexture(128, 256, (c) => {
+      c.fillStyle = color;
+      c.fillRect(0, 0, 128, 256);
+      c.strokeStyle = '#e6c25a';
+      c.lineWidth = 8;
+      c.strokeRect(10, 10, 108, 236);
+      c.lineWidth = 4;
+      c.strokeStyle = '#2b3d6b';
+      c.strokeRect(26, 26, 76, 204);
+      c.fillStyle = '#e6c25a';
+      c.beginPath();
+      c.moveTo(64, 80);
+      c.lineTo(88, 128);
+      c.lineTo(64, 176);
+      c.lineTo(40, 128);
+      c.closePath();
+      c.fill();
+    });
+    const body = mesh(new THREE.BoxGeometry(2.6, 0.12, 4.2, 6, 1, 10), std(0xffffff, 0.95, 0, { map: cloth }), 0, 0.9, 0);
+    const pos = body.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + Math.sin(pos.getZ(i) * 1.6) * 0.1);
+    body.geometry.computeVertexNormals();
+    g.add(body);
+    const fringe = std(0xe6c25a, 0.9, 0);
+    for (const z of [-2.15, 2.15]) {
+      for (let i = -5; i <= 5; i++) g.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 5).rotateX(Math.PI / 2), fringe, i * 0.24, 0.9, z + Math.sign(z) * 0.14));
+    }
+    g.add(mesh(new THREE.CapsuleGeometry(0.28, 0.5, 4, 10), std(0x3a6e5a, 0.8), 0, 1.35, 0.2));
+    g.add(mesh(new THREE.SphereGeometry(0.22, 12, 10), std(0xe0b090, 0.7), 0, 1.95, 0.2));
+    g.add(mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.22, 12), std(0xf2ede0, 0.8), 0, 2.2, 0.2));
+    return {
+      group: g,
+      spinners: [],
+      discs: [],
+      flames: [],
+      tail: new THREE.Vector3(0, 0.9, 2.4),
+    };
+  },
+
   balloon(color) {
     const g = new THREE.Group();
     const stripe = canvasTexture(256, 64, (c) => {
