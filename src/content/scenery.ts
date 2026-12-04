@@ -17,5 +17,6 @@ export const SCENERY: SceneryDef[] = [
   { id: 'markers-runway', name: '距離標識', kind: 'markers', params: { x: -20, z: -800, dz: -250, count: 3 } },
   { id: 'birds-kasuga', name: '渡り鳥（春日）', kind: 'birds', params: { x: 300, z: 1900, radius: 450, alt: 95, count: 7, seed: 3 } },
   { id: 'birds-campus', name: '渡り鳥（キャンパス）', kind: 'birds', params: { x: -150, z: -700, radius: 600, alt: 120, count: 5, seed: 11, speed: 0.04 } },
+  { id: 'balloons-tdome', name: '熱気球（T-Dome）', kind: 'balloons', params: { x: 500, z: 400, spread: 500, alt: 140, count: 3, seed: 5 } },
   { id: 'clouds', name: '雲', kind: 'clouds', params: { count: 40, seed: 7 } },
 ];

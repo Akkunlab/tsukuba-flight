@@ -251,6 +251,54 @@ export const SCENERY_BUILDERS: Record<string, Builder> = {
     }
     return { object: g };
   },
+  // ゆっくり漂う熱気球。風のままに流れ、行き過ぎたら元の位置の反対側から戻ってくる
+  balloons(def, ctx) {
+    const g = new THREE.Group();
+    const r = rng(num(def.params.seed, 1));
+    const cx = num(def.params.x, 0);
+    const cz = num(def.params.z, 0);
+    const spread = num(def.params.spread, 500);
+    const alt = num(def.params.alt, 140);
+    const count = num(def.params.count, 3);
+    const colors = [0xe8503a, 0xf2b630, 0x3a8fd9, 0x58b368, 0xb860c8];
+    const items: { root: THREE.Group; off: number }[] = [];
+    for (let i = 0; i < count; i++) {
+      const root = new THREE.Group();
+      const env = new THREE.Mesh(
+        new THREE.SphereGeometry(12, 16, 12).scale(1, 1.15, 1),
+        new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.8 }),
+      );
+      env.position.y = 22;
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(12.1, 12.1, 3, 16, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0xfaf6ea, roughness: 0.8, side: THREE.DoubleSide }),
+      );
+      band.position.y = 22;
+      const basket = new THREE.Mesh(new THREE.BoxGeometry(3, 2.4, 3), new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.9 }));
+      basket.position.y = 2;
+      g.add(root);
+      root.add(env, band, basket);
+      root.position.set(cx + (r() - 0.5) * spread, 0, cz + (r() - 0.5) * spread);
+      items.push({ root, off: r() * 10 });
+    }
+    return {
+      object: g,
+      update: (dt, t) => {
+        const w = ctx.wind();
+        for (const it of items) {
+          const p = it.root.position;
+          p.x += w.x * dt * 0.3 + 0.8 * dt;
+          p.z += w.z * dt * 0.3;
+          if (p.x > cx + spread) p.x -= spread * 2;
+          if (p.x < cx - spread) p.x += spread * 2;
+          if (p.z > cz + spread) p.z -= spread * 2;
+          if (p.z < cz - spread) p.z += spread * 2;
+          p.y = ctx.world.terrainHeight(p.x, p.z) + alt + Math.sin(t * 0.25 + it.off) * 6;
+          it.root.rotation.y = t * 0.05 + it.off;
+        }
+      },
+    };
+  },
 };
 
 export const SCENERY_KINDS = Object.keys(SCENERY_BUILDERS);
