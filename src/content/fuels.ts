@@ -72,4 +72,14 @@ export const FUELS: FuelDef[] = [
     trailColor: '#a8c97a',
     tone: 1.05,
   },
+  {
+    id: 'pear',
+    name: 'つくばの梨ジュース',
+    icon: 'pear',
+    description: '甘くて軽やか。ふつうより少し力が出る。',
+    capacity: 1.05,
+    power: 1.2,
+    trailColor: '#e6e58a',
+    tone: 1.15,
+  },
 ];
