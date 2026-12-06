@@ -299,6 +299,53 @@ export const SCENERY_BUILDERS: Record<string, Builder> = {
       },
     };
   },
+  // 風にたなびく凧。地面の一点から糸でつながり、風上へ流れて揺れる
+  kites(def, ctx) {
+    const g = new THREE.Group();
+    const r = rng(num(def.params.seed, 1));
+    const cx = num(def.params.x, 0);
+    const cz = num(def.params.z, 0);
+    const alt = num(def.params.alt, 60);
+    const count = num(def.params.count, 3);
+    const colors = [0xe8503a, 0xf2b630, 0x3a8fd9, 0x58b368];
+    const items: { root: THREE.Group; off: number; bx: number; bz: number; line: THREE.Mesh }[] = [];
+    for (let i = 0; i < count; i++) {
+      const root = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CircleGeometry(4, 4),
+        new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.8, side: THREE.DoubleSide }),
+      );
+      body.scale.set(0.8, 1.2, 1);
+      const tail = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 9), new THREE.MeshStandardMaterial({ color: 0xfaf6ea, side: THREE.DoubleSide }));
+      tail.position.y = -9;
+      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 3), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      root.add(body, tail);
+      g.add(root, line);
+      const bx = cx + (r() - 0.5) * 120;
+      const bz = cz + (r() - 0.5) * 120;
+      items.push({ root, off: r() * 10, bx, bz, line });
+    }
+    const up = new THREE.Vector3(0, 1, 0);
+    return {
+      object: g,
+      update: (_dt, t) => {
+        const w = ctx.wind();
+        for (const it of items) {
+          const ground = ctx.world.terrainHeight(it.bx, it.bz);
+          const sway = Math.sin(t * 0.8 + it.off);
+          const p = new THREE.Vector3(it.bx + w.x * 4 + sway * 6, ground + alt + Math.sin(t * 0.5 + it.off) * 4, it.bz + w.z * 4);
+          it.root.position.copy(p);
+          it.root.rotation.z = sway * 0.25;
+          it.root.rotation.y = Math.atan2(w.x, w.z) + 0.2;
+          const a = new THREE.Vector3(it.bx, ground + 1, it.bz);
+          const d = p.clone().sub(a);
+          it.line.position.copy(a).addScaledVector(d, 0.5);
+          it.line.scale.set(1, Math.max(0.01, d.length()), 1);
+          it.line.quaternion.setFromUnitVectors(up, d.normalize());
+        }
+      },
+    };
+  },
 };
 
 export const SCENERY_KINDS = Object.keys(SCENERY_BUILDERS);
