@@ -426,6 +426,37 @@ class EngineSound {
         };
         break;
       }
+      case 'shimmer': {
+        // 房飾りの鈴のような、きらめく倍音。速いほど高く、曲がるとゆらぐ
+        const base = this.src(ctx.createOscillator());
+        base.type = 'sine';
+        const bells = [2, 3.01, 4.2].map((r) => {
+          const o = this.src(ctx.createOscillator());
+          o.type = 'sine';
+          const g = ctx.createGain();
+          g.gain.value = 0;
+          const l = this.src(ctx.createOscillator());
+          l.type = 'sine';
+          const d = ctx.createGain();
+          d.gain.value = 0.04;
+          l.connect(d).connect(g.gain);
+          o.connect(g).connect(this.gain);
+          return { o, l, r };
+        });
+        const bg = ctx.createGain();
+        bg.gain.value = 0.35;
+        base.connect(bg).connect(this.gain);
+        this.update_ = (s) => {
+          const f = (150 + s.speed * 4 + s.throttle * 40) * p;
+          set(base.frequency, f);
+          bells.forEach((b, i) => {
+            set(b.o.frequency, f * b.r * (1 + (s.turn ?? 0) * 0.01));
+            set(b.l.frequency, 2.2 + i * 1.3 + s.throttle * 3);
+          });
+          set(this.gain.gain, 0.12 + s.throttle * 0.22);
+        };
+        break;
+      }
       case 'none':
         break;
       default: {

@@ -227,7 +227,7 @@ export const VEHICLES: VehicleDef[] = [
     climbRate: 9,
     takeoffSpeed: 0,
     fuelUse: 0.45,
-    engine: 'whoosh',
+    engine: 'shimmer',
     enginePitch: 0.85,
   },
 ];
