@@ -457,6 +457,29 @@ class EngineSound {
         };
         break;
       }
+      case 'soar': {
+        // 翼をなでる風の音。高く飛ぶほど細く澄み、曲がると笛のような音がかすかに混ざる
+        const n = this.src(noiseSource(ctx));
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 1.2;
+        const ng = ctx.createGain();
+        ng.gain.value = 0.5;
+        n.connect(bp).connect(ng).connect(this.gain);
+        const whistle = this.src(ctx.createOscillator());
+        whistle.type = 'sine';
+        const wg = ctx.createGain();
+        wg.gain.value = 0;
+        whistle.connect(wg).connect(this.gain);
+        this.update_ = (s) => {
+          set(bp.frequency, (350 + s.speed * 22) * p);
+          set(bp.Q, 1.2 + s.speed * 0.05);
+          set(whistle.frequency, (900 + s.speed * 14) * p);
+          set(wg.gain, Math.min(0.06, Math.abs(s.turn ?? 0) * 0.08));
+          set(this.gain.gain, 0.08 + s.throttle * 0.1 + Math.min(s.speed, 50) * 0.002);
+        };
+        break;
+      }
       case 'none':
         break;
       default: {
