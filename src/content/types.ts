@@ -134,7 +134,7 @@ export interface TrailSetting {
   /** auto: 燃料と搭乗者の音から色を決める / custom: 自分で選んだ色 */
   mode: 'auto' | 'custom';
   color: string;
-  style: 'ribbon' | 'rainbow' | 'dots';
+  style: 'ribbon' | 'rainbow' | 'dots' | 'sparkle';
 }
 
 /** ユーザーが作った要素（今は搭乗者のみ。本人だけが使える） */

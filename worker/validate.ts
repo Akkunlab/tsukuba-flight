@@ -134,7 +134,7 @@ export function parseFlight(body: unknown): Result<FlightRecord> {
       events: rows(b.events, 2, 500),
       extra: {
         trailMode: pick(x.trailMode, ['auto', 'custom']),
-        trailStyle: pick(x.trailStyle, ['ribbon', 'rainbow', 'dots']),
+        trailStyle: pick(x.trailStyle, ['ribbon', 'rainbow', 'dots', 'sparkle']),
         vehicleColor: typeof x.vehicleColor === 'string' && COLOR.test(x.vehicleColor) ? x.vehicleColor : null,
         quality: pick(x.quality, ['low', 'medium', 'high']),
         cameraChanges: Math.round(n(x.cameraChanges, 0, 1e4) ?? 0),

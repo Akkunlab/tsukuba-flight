@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { TrailSetting } from '../content/types';
 
 const MAX = 600;
+const WHITE = new THREE.Color(1, 1, 1);
 
 export class Trail {
   readonly mesh: THREE.Mesh;
@@ -62,8 +63,15 @@ export class Trail {
       const age = 1 - i / Math.max(n - 1, 1);
       let w = pt.w * (1 - age * 0.4);
       if (style === 'dots' && pt.id % 6 >= 3) w = 0;
-      const c = style === 'rainbow' ? this.tmp.setHSL((pt.id * 0.012 + this.time * 0.1) % 1, 0.9, 0.6) : this.setting.mode === 'custom' ? this.custom : pt.c;
-      const a = (1 - age) * 0.85;
+      let c = style === 'rainbow' ? this.tmp.setHSL((pt.id * 0.012 + this.time * 0.1) % 1, 0.9, 0.6) : this.setting.mode === 'custom' ? this.custom : pt.c;
+      let a = (1 - age) * 0.85;
+      if (style === 'sparkle') {
+        // 星くずのように、場所ごとにまたたく。ときどき一瞬ふくらんで白く光る
+        const tw = 0.5 + 0.5 * Math.sin(pt.id * 1.7 + this.time * 9);
+        a *= 0.35 + 0.65 * tw;
+        if (tw > 0.92) w *= 1.8;
+        c = this.tmp.copy(this.setting.mode === 'custom' ? this.custom : pt.c).lerp(WHITE, tw * 0.6);
+      }
       const o = i * 6;
       this.positions[o] = pt.p.x - pt.side.x * w;
       this.positions[o + 1] = pt.p.y - pt.side.y * w;
