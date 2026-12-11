@@ -80,4 +80,21 @@ export const MODES: ModeDef[] = [
       { name: '一の矢の上空', x: -380, z: -1420, alt: 130 },
     ],
   },
+  {
+    id: 'low',
+    name: '低空くぐり',
+    icon: 'wind',
+    description: '図書館や大学会館のすぐそばを、低い高さで抜ける 6 つのリング。風はおだやか。',
+    objective: 'リングを順番に低空でくぐる',
+    timeLimit: 0,
+    wind: 0.4,
+    checkpoints: [
+      { name: '滑走路の上空', x: 50, z: -1400, alt: 60 },
+      { name: '研究学園の南', x: -150, z: -900, alt: 45 },
+      { name: '中央図書館', x: -59, z: -347, alt: 40 },
+      { name: '大学会館', x: -8, z: 61, alt: 35 },
+      { name: 'T-Dome', x: 321, z: 192, alt: 40 },
+      { name: '体育エリア', x: 560, z: -150, alt: 45 },
+    ],
+  },
 ];
