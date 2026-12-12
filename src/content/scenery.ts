@@ -19,5 +19,6 @@ export const SCENERY: SceneryDef[] = [
   { id: 'birds-campus', name: '渡り鳥（キャンパス）', kind: 'birds', params: { x: -150, z: -700, radius: 600, alt: 120, count: 5, seed: 11, speed: 0.04 } },
   { id: 'balloons-tdome', name: '熱気球（T-Dome）', kind: 'balloons', params: { x: 500, z: 400, spread: 500, alt: 140, count: 3, seed: 5 } },
   { id: 'kites-campus', name: '凧（キャンパス）', kind: 'kites', params: { x: -300, z: -150, alt: 70, count: 3, seed: 9 } },
+  { id: 'lanterns-center', name: '空の灯り（つくばセンター）', kind: 'lanterns', params: { x: 800, z: 2300, spread: 350, count: 18, rise: 130, seed: 21 } },
   { id: 'clouds', name: '雲', kind: 'clouds', params: { count: 40, seed: 7 } },
 ];

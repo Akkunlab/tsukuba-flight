@@ -233,6 +233,39 @@ export const SCENERY_BUILDERS: Record<string, Builder> = {
     };
   },
 
+  // ゆっくり昇っていく空の灯り。高く昇ると消えて、地上近くからまた昇りはじめる
+  lanterns(def, ctx) {
+    const g = new THREE.Group();
+    const x0 = num(def.params.x, 0);
+    const z0 = num(def.params.z, 0);
+    const spread = num(def.params.spread, 300);
+    const count = num(def.params.count, 18);
+    const rise = num(def.params.rise, 120);
+    const r = rng(num(def.params.seed, 1));
+    const ground = ctx.world.terrainHeight(x0, z0);
+    const items: { m: THREE.Mesh; x: number; z: number; phase: number; speed: number }[] = [];
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.6, 1.1, 2.6, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0, side: THREE.DoubleSide, toneMapped: false, depthWrite: false }),
+      );
+      g.add(m);
+      items.push({ m, x: x0 + (r() - 0.5) * spread, z: z0 + (r() - 0.5) * spread, phase: r(), speed: 0.012 + r() * 0.01 });
+    }
+    return {
+      object: g,
+      update: (_dt, t) => {
+        const w = ctx.wind();
+        for (const it of items) {
+          const u = (it.phase + t * it.speed) % 1;
+          it.m.position.set(it.x + w.x * u * 40, ground + 15 + u * rise, it.z + w.z * u * 40);
+          it.m.scale.setScalar(1 + Math.sin(t * 5 + it.phase * 20) * 0.06);
+          (it.m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, u * 8) * Math.min(1, (1 - u) * 4) * 0.9;
+        }
+      },
+    };
+  },
+
   // 滑走路の脇に立つ距離標識。南端からの距離（m）が読めて、離陸の走り出しの目安になる
   markers(def, ctx) {
     const g = new THREE.Group();
