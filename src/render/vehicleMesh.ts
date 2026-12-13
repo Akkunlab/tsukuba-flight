@@ -360,6 +360,55 @@ const SHAPES: Record<string, Builder> = {
     };
   },
 
+  blimp(color) {
+    const g = new THREE.Group();
+    const skin = std(color, 0.55, 0.02, { envMapIntensity: 1.1 });
+    const accent = std(0x2b4a7a, 0.5);
+    const env = mesh(
+      lathe([[0.05, -6.2], [1.5, -5.4], [2.3, -3.8], [2.7, -1.5], [2.7, 1.2], [2.2, 3.6], [1.2, 5.4], [0.05, 6.4]], 28),
+      skin,
+      0,
+      3.6,
+      0,
+    );
+    g.add(env);
+    g.add(mesh(new THREE.CylinderGeometry(2.72, 2.72, 0.35, 28, 1, true).rotateX(Math.PI / 2), accent, 0, 3.6, -0.4));
+    const gondola = mesh(new THREE.CapsuleGeometry(0.45, 1.8, 4, 10).rotateX(Math.PI / 2), std(0xdadde0, 0.4, 0.2), 0, 0.75, -0.6);
+    g.add(gondola);
+    g.add(mesh(new THREE.BoxGeometry(0.6, 0.22, 1.2), glass(), 0, 0.95, -1.35));
+    for (const z of [-1.2, 0.2]) g.add(mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), metal(), 0, 1.5, z));
+    for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const fin = mesh(wing([[0, 0], [1.6, 0.9], [1.6, 2.0], [0, 2.0]], 0.08), skin, 0, 0, 0);
+      const holder = new THREE.Group();
+      holder.position.set(0, 3.6, 4.2);
+      holder.rotation.z = a + Math.PI / 4;
+      fin.rotation.x = 0;
+      fin.rotation.z = Math.PI / 2;
+      holder.add(fin);
+      g.add(holder);
+    }
+    const spinners: VehicleModel['spinners'] = [];
+    for (const s of [-1, 1]) {
+      g.add(mesh(new THREE.BoxGeometry(0.3, 0.3, 0.5), metal(), s * 0.75, 0.75, 0.2));
+      const rot = new THREE.Group();
+      rot.position.set(s * 0.75, 0.75, 0.5);
+      for (let i = 0; i < 2; i++) {
+        const b = mesh(new THREE.BoxGeometry(0.06, 1.1, 0.03), std(0x1a1a1a, 0.6), 0, 0, 0);
+        b.rotation.z = i * Math.PI / 2;
+        rot.add(b);
+      }
+      g.add(rot);
+      spinners.push({ obj: rot, axis: 'z', speed: 30 });
+    }
+    return {
+      group: g,
+      spinners,
+      discs: [],
+      flames: [],
+      tail: new THREE.Vector3(0, 3.6, 6.6),
+    };
+  },
+
   balloon(color) {
     const g = new THREE.Group();
     const stripe = canvasTexture(256, 64, (c) => {
