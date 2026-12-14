@@ -27,7 +27,7 @@ export const MODES: ModeDef[] = [
     description: 'キャンパスの上の赤い風船 15 個に体当たり。',
     objective: '4 分以内に、風船をできるだけ多く割る',
     timeLimit: 240,
-    wind: 1.5,
+    wind: 1.2,
     checkpoints: [],
     targets: { count: 15, radius: 13, x: 0, z: -300, spread: 900, minAlt: 35, maxAlt: 140 },
   },
