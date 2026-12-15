@@ -82,4 +82,14 @@ export const FUELS: FuelDef[] = [
     trailColor: '#e6e58a',
     tone: 1.15,
   },
+  {
+    id: 'spring',
+    name: '筑波山の湧き水',
+    icon: 'water',
+    description: '澄んでいて、よく持つ。力はおだやか。',
+    capacity: 1.45,
+    power: 0.95,
+    trailColor: '#bfe6f5',
+    tone: 0.95,
+  },
 ];
