@@ -92,4 +92,14 @@ export const FUELS: FuelDef[] = [
     trailColor: '#bfe6f5',
     tone: 0.95,
   },
+  {
+    id: 'hoshiimo',
+    name: '茨城の干し芋',
+    icon: 'hoshiimo',
+    description: 'ねっとり甘くて粘る。長持ちで、力もそこそこ出る。',
+    capacity: 1.5,
+    power: 1.1,
+    trailColor: '#d98a3d',
+    tone: 1.0,
+  },
 ];
