@@ -252,6 +252,7 @@ export class Hangar {
         <button data-v="rainbow" class="${t.style === 'rainbow' ? 'on' : ''}">虹</button>
         <button data-v="dots" class="${t.style === 'dots' ? 'on' : ''}">点線</button>
         <button data-v="sparkle" class="${t.style === 'sparkle' ? 'on' : ''}">きらめき</button>
+        <button data-v="pulse" class="${t.style === 'pulse' ? 'on' : ''}">ひびき</button>
       </div>
     </div>`;
   }
@@ -266,7 +267,7 @@ export class Hangar {
     );
     document.querySelectorAll<HTMLButtonElement>('#trail-style button').forEach((b) =>
       b.addEventListener('click', () => {
-        t.style = b.dataset.v as 'ribbon' | 'rainbow' | 'dots' | 'sparkle';
+        t.style = b.dataset.v as 'ribbon' | 'rainbow' | 'dots' | 'sparkle' | 'pulse';
         this.render();
       }),
     );

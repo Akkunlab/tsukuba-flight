@@ -72,6 +72,12 @@ export class Trail {
         if (tw > 0.92) w *= 1.8;
         c = this.tmp.copy(this.setting.mode === 'custom' ? this.custom : pt.c).lerp(WHITE, tw * 0.6);
       }
+      if (style === 'pulse') {
+        // 音のひびきのように、太さが拍をうってふくらむ。ふくらみは軌跡にそって後ろへ流れる
+        const beat = Math.max(0, Math.sin(pt.id * 0.5 - this.time * 12));
+        w *= 0.55 + beat * beat * 1.5;
+        a *= 0.5 + 0.5 * beat;
+      }
       const o = i * 6;
       this.positions[o] = pt.p.x - pt.side.x * w;
       this.positions[o + 1] = pt.p.y - pt.side.y * w;
