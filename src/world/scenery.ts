@@ -266,6 +266,44 @@ export const SCENERY_BUILDERS: Record<string, Builder> = {
     };
   },
 
+  // 道ぞいに立つ旗の列。風になびき、風上から風下へ向きが変わる。南から滑走路へ向かう目印になる
+  pennants(def, ctx) {
+    const g = new THREE.Group();
+    const x0 = num(def.params.x, 0);
+    const z0 = num(def.params.z, 0);
+    const dz = num(def.params.dz, -100);
+    const count = num(def.params.count, 6);
+    const colors = [0xe8503a, 0xf2f2f2, 0x3a8fd9];
+    const flags: { pivot: THREE.Group; phase: number }[] = [];
+    for (let i = 0; i < count; i++) {
+      const x = x0;
+      const z = z0 + dz * i;
+      const ground = ctx.world.terrainHeight(x, z);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 12, 6), new THREE.MeshStandardMaterial({ color: 0xe6e6e6, roughness: 0.4, metalness: 0.5 }));
+      pole.position.set(x, ground + 6, z);
+      const pivot = new THREE.Group();
+      pivot.position.set(x, ground + 11, z);
+      const tri = new THREE.Mesh(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.9, 0), new THREE.Vector3(0, -0.9, 0), new THREE.Vector3(5, 0, 0)]),
+        new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.8, side: THREE.DoubleSide }),
+      );
+      pivot.add(tri);
+      g.add(pole, pivot);
+      flags.push({ pivot, phase: i * 0.7 });
+    }
+    return {
+      object: g,
+      update: (_dt, t) => {
+        const w = ctx.wind();
+        const yaw = Math.atan2(-w.z, w.x);
+        for (const f of flags) {
+          f.pivot.rotation.y = yaw + Math.sin(t * 3 + f.phase) * 0.18;
+          f.pivot.rotation.z = Math.sin(t * 4.3 + f.phase * 2) * 0.08;
+        }
+      },
+    };
+  },
+
   // 滑走路の脇に立つ距離標識。南端からの距離（m）が読めて、離陸の走り出しの目安になる
   markers(def, ctx) {
     const g = new THREE.Group();
