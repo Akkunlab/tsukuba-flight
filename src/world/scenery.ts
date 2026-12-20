@@ -304,6 +304,36 @@ export const SCENERY_BUILDERS: Record<string, Builder> = {
     };
   },
 
+  // 地面に並ぶ道しるべの灯り。光が滑走路のほうへ順に走り、低く飛んでもコースが見える
+  guidelights(def, ctx) {
+    const g = new THREE.Group();
+    const x0 = num(def.params.x, 0);
+    const z0 = num(def.params.z, 0);
+    const dz = num(def.params.dz, -60);
+    const count = num(def.params.count, 12);
+    const lamps: THREE.Mesh[] = [];
+    for (let i = 0; i < count; i++) {
+      const z = z0 + dz * i;
+      const ground = ctx.world.terrainHeight(x0, z);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 6), new THREE.MeshBasicMaterial({ color: 0x7fe8ff, transparent: true, opacity: 0.3 }));
+      m.position.set(x0, ground + 1.4, z);
+      g.add(m);
+      lamps.push(m);
+    }
+    return {
+      object: g,
+      update: (_dt, t) => {
+        const head = (t * 3) % (count + 4);
+        lamps.forEach((m, i) => {
+          const d = head - i;
+          const k = d >= 0 && d < 4 ? 1 - d / 4 : 0;
+          (m.material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.7 * k;
+          m.scale.setScalar(1 + 0.8 * k);
+        });
+      },
+    };
+  },
+
   // 滑走路の脇に立つ距離標識。南端からの距離（m）が読めて、離陸の走り出しの目安になる
   markers(def, ctx) {
     const g = new THREE.Group();
