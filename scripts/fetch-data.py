@@ -370,16 +370,19 @@ out geom;
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    save_photo(17, NEAR, "near.jpg", 4096)
-    save_photo(13, FAR, "far.jpg", 2048)
-    match_far_to_near()
+    # いまの 2 枚は色と明るさを整えた後の写真で、ここでは作り直せない。無いときだけ作る
+    if not all(os.path.exists(os.path.join(OUT, f)) for f in ("near.jpg", "far.jpg")):
+        save_photo(17, NEAR, "near.jpg", 4096)
+        # 13 以下は衛星画像で、別の出典の表示が要る
+        save_photo(14, FAR, "far.jpg", 2048)
+        match_far_to_near()
     osm = build_osm()
     world = {
         "origin": {"lat": ORIGIN_LAT, "lon": ORIGIN_LON},
         "attribution": "標高: 国土地理院の標高タイル（ゲームの中でその場で読み込む） / 航空写真: 国土地理院の地理院タイルを加工して作成 / 建物・森・水域: © OpenStreetMap contributors (ODbL 1.0)",
         # 標高は測量法の基本測量成果なので、ここには入れずブラウザが国土地理院から直接読み込む（src/world/dem.ts）
         "near": {**bbox_meters(NEAR), **NEAR, "z": 14, "size": 257},
-        "far": {**bbox_meters(FAR), **FAR, "z": 11, "size": 257},
+        "far": {**bbox_meters(FAR), **FAR, "z": 12, "size": 1025},
         **osm,
     }
     with open(os.path.join(OUT, "world.json"), "w") as f:

@@ -64,7 +64,8 @@ export async function loadHeights(spec: GridSpec, onProgress?: (done: number, to
     }
   }
   await Promise.all(jobs);
-  const valid = Array.from(mosaic.filter((v) => !Number.isNaN(v))).sort((a, b) => a - b);
+  // 無効値（海や湖）は、まわりの低地の高さで埋める
+  const valid = mosaic.filter((v, i) => i % 7 === 0 && !Number.isNaN(v)).sort();
   const fill = valid.length ? valid[valid.length >> 1] : 0;
   // bbox にぴったり合わせて size × size に双線形で取り直す
   const x0 = (p0.x - tx0) * 256;
@@ -75,7 +76,7 @@ export async function loadHeights(spec: GridSpec, onProgress?: (done: number, to
     const v = mosaic[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))];
     return Number.isNaN(v) ? fill : v;
   };
-  const heights = new Array<number>(size * size);
+  const heights = new Float32Array(size * size);
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
       const fx = x0 + ((x1 - x0) * i) / (size - 1) - 0.5;
@@ -86,9 +87,73 @@ export async function loadHeights(spec: GridSpec, onProgress?: (done: number, to
       const ty = fy - iy;
       const a = at(ix, iy) * (1 - tx) + at(ix + 1, iy) * tx;
       const b = at(ix, iy + 1) * (1 - tx) + at(ix + 1, iy + 1) * tx;
-      heights[j * size + i] = Math.round((a * (1 - ty) + b * ty) * 10) / 10;
+      heights[j * size + i] = a * (1 - ty) + b * ty;
     }
   }
   const { minX, maxX, minZ, maxZ } = spec;
   return { minX, maxX, minZ, maxZ, size, heights };
+}
+
+/** 横と縦に平均をとってぼかす（端はその場の値を延ばす） */
+function boxBlur(src: Float32Array, n: number, r: number): Float32Array {
+  const pass = (a: Float32Array, step: number, line: number) => {
+    const out = new Float32Array(a.length);
+    for (let k = 0; k < n; k++) {
+      const o = k * line;
+      let sum = 0;
+      for (let i = -r; i <= r; i++) sum += a[o + Math.min(n - 1, Math.max(0, i)) * step];
+      for (let i = 0; i < n; i++) {
+        out[o + i * step] = sum / (2 * r + 1);
+        sum += a[o + Math.min(n - 1, i + r + 1) * step] - a[o + Math.max(0, i - r) * step];
+      }
+    }
+    return out;
+  };
+  return pass(pass(src, 1, n), n, 1);
+}
+
+/**
+ * 標高から、遠景の陰影を計算する。RG = 法線の x と z、B = 山の影（255 = 日なた）、A = 谷の暗さ（255 = 開けている）。
+ * 網目より細かい尾根と谷を見せるためのもの。
+ */
+export function reliefPixels(g: HeightGrid, sun: { x: number; y: number; z: number }, stride: number): { data: Uint8Array<ArrayBuffer>; size: number } {
+  const n = Math.floor((g.size - 1) / stride) + 1;
+  const dx = ((g.maxX - g.minX) / (g.size - 1)) * stride;
+  const dz = ((g.maxZ - g.minZ) / (g.size - 1)) * stride;
+  const h = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = g.heights[j * stride * g.size + i * stride];
+
+  // 太陽は西にあるので、西の列から順に「影の天井」を東へ渡していく。1 列進むたびに、太陽の高さの分だけ下がる
+  const shift = (-sun.z / sun.x) * (dx / dz);
+  const drop = (Math.hypot(sun.x, sun.z) * dx) / Math.abs(sun.x) * (sun.y / Math.hypot(sun.x, sun.z));
+  const roof = new Float32Array(n * n).fill(-1e4);
+  for (let i = 1; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const f = Math.min(n - 1.001, Math.max(0, j + shift));
+      const a = Math.floor(f) * n + i - 1;
+      const t = f - Math.floor(f);
+      const top = (k: number) => Math.max(h[k], roof[k]);
+      roof[j * n + i] = top(a) * (1 - t) + top(a + n) * t - drop;
+    }
+  }
+  const near = boxBlur(h, n, Math.max(1, Math.round(150 / dx)));
+  const wide = boxBlur(h, n, Math.max(2, Math.round(520 / dx)));
+  const data = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      const e = h[j * n + Math.min(n - 1, i + 1)] - h[j * n + Math.max(0, i - 1)];
+      const s = h[Math.min(n - 1, j + 1) * n + i] - h[Math.max(0, j - 1) * n + i];
+      const nx = -e / (2 * dx);
+      const nz = -s / (2 * dz);
+      const l = 1 / Math.sqrt(1 + nx * nx + nz * nz);
+      const lit = Math.min(1, Math.max(0, 0.5 + (h[k] - roof[k]) / 24));
+      const valley = Math.max(0, near[k] - h[k]) / 38 + Math.max(0, wide[k] - h[k]) / 210;
+      data[k * 4] = Math.round((nx * l * 0.5 + 0.5) * 255);
+      data[k * 4 + 1] = Math.round((nz * l * 0.5 + 0.5) * 255);
+      data[k * 4 + 2] = Math.round(lit * 255);
+      data[k * 4 + 3] = Math.round(255 / (1 + valley));
+    }
+  }
+  return { data, size: n };
 }
