@@ -1,0 +1,11 @@
+{
+  "name": "tsukuba-flight-data",
+  "private": true,
+  "type": "module",
+  "description": "public/data を作り直すときだけ使う道具。ゲームの実行には要らない",
+  "dependencies": {
+    "@gltf-transform/core": "^4.2.1",
+    "@gltf-transform/extensions": "^4.2.1",
+    "draco3dgltf": "^1.5.7"
+  }
+}

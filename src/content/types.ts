@@ -1,6 +1,15 @@
 // ゲームの「要素」の型。乗り物・燃料・搭乗者・モード・景色はすべてここの型に沿ったデータで増やせる。
 
+/** 録音した楽器と声（鳴らし方は src/audio/player.ts の INSTRUMENTS） */
+export type Instrument = 'bees' | 'synth' | 'clarinet' | 'trumpet' | 'cat' | 'frogs' | 'bell' | 'wind-chime' | 'taiko' | 'music-box' | 'cello' | 'shakuhachi' | 'koto' | 'steelpan';
+
 export interface SoundRecipe {
+  /**
+   * 録音した楽器で鳴らす。指定すると wave・filter・vibrato・voices・detune・glide は音に効かず、
+   * 自作の音の「ベース」に選んだときの初めの値にだけ使う
+   */
+  instrument?: Instrument;
+  /** 自作の音の音色 */
   wave: 'sine' | 'square' | 'sawtooth' | 'triangle' | 'noise';
   /** 基準の音の高さ [Hz] */
   base: number;
@@ -8,7 +17,7 @@ export interface SoundRecipe {
   pattern: (number | null)[];
   /** テンポ [BPM]。1 ステップ = 8 分音符 */
   bpm: number;
-  /** 1 ステップのうち音が鳴っている割合 (0..1)。1 なら切れ目なく伸ばす */
+  /** 1 ステップのうち音が鳴っている割合 (0..1)。1 なら切れ目なく伸ばす。録音の管楽器と弦楽器は、休符のあいだも前の音を伸ばす */
   gate: number;
   attack: number;
   release: number;
@@ -22,13 +31,11 @@ export interface SoundRecipe {
   /** 音程を滑らかにつなぐ時間 [秒] */
   glide: number;
   gain: number;
-  /** 倍音の強さ（指定するとこの倍音構成の波形になる。クラリネットなら奇数倍音） */
-  harmonics?: number[];
   /** 飛行状態で音を変える。altitude: 高度 100m ごとに上げる半音数 / speed: 速さでテンポを上げる係数 */
   follow?: { altitude?: number; speed?: number };
 }
 
-export type EngineKind = 'jet' | 'prop' | 'rotor' | 'multirotor' | 'rocket' | 'burner' | 'hiss' | 'whoosh' | 'pedal' | 'ufo' | 'shimmer' | 'soar' | 'none';
+export type EngineKind = 'jet' | 'prop' | 'rotor' | 'multirotor' | 'rocket' | 'burner' | 'hiss' | 'whoosh' | 'pedal' | 'ufo' | 'shimmer' | 'soar' | 'airship' | 'rocketbike' | 'fans' | 'paper' | 'none';
 
 export type FlightModel = 'plane' | 'hover' | 'rocket' | 'balloon';
 
@@ -58,6 +65,7 @@ export interface VehicleDef {
   /** 全開で 1 秒あたりに使う燃料（タンク 100 に対して） */
   fuelUse: number;
   engine: EngineKind;
+  /** 飛行音の高さ。1 なら録音のまま */
   enginePitch: number;
   /** 使える燃料（省略時はすべて） */
   fuels?: string[];

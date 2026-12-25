@@ -1,41 +1,47 @@
-// 光と空気の表現。描画の重さに合わせて 3 段階に分ける。
-// 高：物理ベースの大気・立体の雲・遠くまでの影（カスケード）・AO・ブルーム
-// 中：物理ベースの大気・自機のまわりの影・ブルーム
-// 低：従来の空と霧だけ
+// 光と空気の表現。
+// low：空と霧だけ（影は地面の焼き込みだけ）
+// medium：大気の計算で焼いた空と、影の地図。空気の遠近は材質の中で計算し、仕上げは 2 回だけ
+// high・ultra：さらに立体の雲と AO
 import * as THREE from 'three';
-import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { CSM } from 'three/examples/jsm/csm/CSM.js';
-import * as CSMShaderModule from 'three/examples/jsm/csm/CSMShader.js';
-import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, type Effect } from 'postprocessing';
+import { BloomEffect, EffectComposer, EffectPass, FXAAEffect, RenderPass, SMAAEffect, SMAAPreset } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
-import { AerialPerspectiveEffect, AtmosphereParameters, PrecomputedTexturesGenerator, SkyMaterial, SunDirectionalLight, getSunDirectionECEF } from '@takram/three-atmosphere';
-import { CLOUD_SHAPE_DETAIL_TEXTURE_SIZE, CLOUD_SHAPE_TEXTURE_SIZE, CloudsEffect } from '@takram/three-clouds';
-import { DEFAULT_STBN_URL, DataTextureLoader, Ellipsoid, Geodetic, STBNLoader, parseUint8Array, radians } from '@takram/three-geospatial';
-
-// @types/three では CSMShader が型としてしか書かれていないので、値として取り出す
-const CSMShader = (CSMShaderModule as unknown as { CSMShader: { lights_fragment_begin: string; lights_pars_begin: string } }).CSMShader;
-
-export type LookLevel = 'basic' | 'atmosphere' | 'full';
+import { AtmosphereParameters, PrecomputedTexturesGenerator, SkyMaterial, getSunDirectionECEF, getSunLightColor } from '@takram/three-atmosphere';
+import { Ellipsoid, Geodetic, radians } from '@takram/three-geospatial';
+import type { QualitySpec } from './quality';
+import { AirEffect, createSky, patchFog } from './air';
+import { createClouds } from './clouds';
+import { withDynamicResolution } from './dynamicResolution';
+import { PhotoEffect, usePhotoToneInMaterials } from './photo';
+import { compileAtmosphere, compileForComposer, compilePasses } from './shaders';
+import { createSunShadow, patchSunLight } from './sunShadow';
 
 export interface LookOptions {
-  level: LookLevel;
-  shadowMap: number;
-  /** full のときのカスケードの段数と、影を落とす最遠距離 [m] */
-  cascades: number;
-  shadowFar: number;
+  q: QualitySpec;
+  /** 動かない物（影は最初に 1 回だけ描く）と、動く物（影を毎フレーム描く） */
+  staticRoot: THREE.Object3D;
+  dynamicRoot: THREE.Object3D;
   origin: { lat: number; lon: number; height: number };
   date: Date;
 }
 
 export interface Look {
+  /** 地面から太陽へ向かう向き（ワールド座標） */
   sunDir: THREE.Vector3;
   ready: Promise<void>;
   /** 立体の雲を描くか（描くなら板の雲は要らない） */
   volumetricClouds: boolean;
-  update(focus: THREE.Vector3, shadowHalf: number): void;
+  /** 世界を組み立て終えたら 1 回呼ぶ（動かない物の影を描く合図） */
+  worldReady(): void;
+  /** 描くときに待たないよう、シェーダーを先に用意する */
+  compile(object: THREE.Object3D): Promise<unknown>;
+  /** 毎フレーム、描く前に呼ぶ。focus は動く物の影の中心、radius はその広さ [m]（0 なら動く物の影は要らない） */
+  update(focus: THREE.Vector3, radius: number): void;
   render(): void;
   setSize(w: number, h: number): void;
 }
+
+/** 草・舗装・屋根をならした地面の色。太陽に照らされた地面の照り返しを、環境光に入れる */
+const GROUND_ALBEDO = new THREE.Color(0.13, 0.13, 0.09);
 
 function worldToECEF(origin: LookOptions['origin']): THREE.Matrix4 {
   const pos = new Geodetic(radians(origin.lon), radians(origin.lat), origin.height).toECEF();
@@ -47,276 +53,243 @@ function worldToECEF(origin: LookOptions['origin']): THREE.Matrix4 {
   return new THREE.Matrix4().makeBasis(east, up, north.negate()).setPosition(pos);
 }
 
-function setupShadow(light: THREE.DirectionalLight, mapSize: number) {
-  light.castShadow = true;
-  light.shadow.mapSize.set(mapSize, mapSize);
-  light.shadow.camera.near = 10;
-  light.shadow.camera.far = 8000;
-  light.shadow.bias = -0.0003;
-  light.shadow.normalBias = 0.6;
-}
-
-function fitShadow(light: THREE.DirectionalLight, focus: THREE.Vector3, half: number, dir: THREE.Vector3) {
-  const c = light.shadow.camera;
-  if (c.right !== half) {
-    c.left = -half;
-    c.right = half;
-    c.top = half;
-    c.bottom = -half;
-    c.updateProjectionMatrix();
-  }
-  // 影の画素単位でそろえて、動いたときのちらつきを防ぐ
-  const texel = (half * 2) / light.shadow.mapSize.x;
-  light.target.position.set(Math.round(focus.x / texel) * texel, focus.y, Math.round(focus.z / texel) * texel);
-  light.position.copy(light.target.position).addScaledVector(dir, 3000);
+/** 日時と場所から太陽の向きを決める */
+function sunDirection(o: LookOptions) {
+  const toECEF = worldToECEF(o.origin);
+  const toWorld = new THREE.Matrix3().setFromMatrix4(toECEF).transpose();
+  const sunECEF = getSunDirectionECEF(o.date, new THREE.Vector3());
+  return { toECEF, sunECEF, sunDir: sunECEF.clone().applyMatrix3(toWorld).normalize() };
 }
 
 export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: LookOptions): Look {
-  // 影は 2 フレームに 1 回だけ描き直す
-  let frame = 0;
-  renderer.shadowMap.autoUpdate = false;
-  const tickShadow = () => {
-    renderer.shadowMap.needsUpdate = frame++ % 2 === 0;
-  };
-  const look = o.level === 'basic' ? basicLook(renderer, scene, camera) : atmosphereLook(renderer, scene, camera, o);
-  const render = look.render;
-  look.render = () => {
-    tickShadow();
-    render();
-  };
-  return look;
+  return o.q.look === 'basic' ? basicLook(renderer, scene, camera, o) : atmosphereLook(renderer, scene, camera, o);
 }
 
-function basicLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): Look {
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.72;
+/** 映り込みと環境光のための、おおまかな雲（空の 3 割ほど）。白い光が混ざり、日陰が青くなりすぎない。窓や機体にも雲が映る */
+function cloudDome() {
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }',
+    fragmentShader: /* glsl */ `
+      varying vec3 vDir;
+      float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+      float noise( vec2 p ) {
+        vec2 i = floor( p );
+        vec2 f = fract( p );
+        f = f * f * ( 3.0 - 2.0 * f );
+        return mix( mix( hash( i ), hash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hash( i + vec2( 0.0, 1.0 ) ), hash( i + 1.0 ), f.x ), f.y );
+      }
+      void main() {
+        vec3 d = normalize( vDir );
+        vec2 p = d.xz / ( max( d.y, 0.0 ) + 0.14 ) * 1.3 + 7.0;
+        float n = noise( p ) * 0.52 + noise( p * 2.1 ) * 0.26 + noise( p * 4.3 ) * 0.14 + noise( p * 8.7 ) * 0.08;
+        float cover = smoothstep( 0.52, 0.66, n ) * smoothstep( 0.01, 0.08, d.y );
+        gl_FragColor = vec4( mix( vec3( 2.4, 2.35, 2.3 ), vec3( 0.95, 1.0, 1.1 ), smoothstep( 0.58, 0.8, n ) ), cover * 0.9 );
+      }`,
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), material);
+}
+
+/** 6 面の画像を環境光にする */
+function environment(renderer: THREE.WebGLRenderer, env: THREE.Scene, size: number) {
+  const cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const cam = new THREE.CubeCamera(1, 100000, cube);
+  cam.position.set(0, 60, 0);
+  cam.update(renderer, env);
+  return cube;
+}
+
+function basicLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: LookOptions): Look {
+  patchSunLight(false, null);
+  usePhotoToneInMaterials(renderer);
+  // 明るさの物差しは「白い物が 1」。ほかの段の約 5 分の 1 なので、その分を露出で戻す
+  renderer.toneMappingExposure = 5;
   renderer.shadowMap.enabled = false;
-  scene.fog = new THREE.FogExp2(0xb4c6d6, 0.00005);
-  const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(52), THREE.MathUtils.degToRad(215));
-  const sky = new Sky();
-  sky.scale.setScalar(120000);
-  const u = sky.material.uniforms;
-  u.turbidity.value = 5.5;
-  u.rayleigh.value = 1.6;
-  u.mieCoefficient.value = 0.005;
-  u.mieDirectionalG.value = 0.82;
-  u.sunPosition.value.copy(sunDir);
-  scene.add(sky);
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  // 遠くの地面が地平線の空に溶けるよう、同じ明るさの色にする
+  scene.fog = new THREE.FogExp2(new THREE.Color(0.46, 0.57, 0.65).getHex(), 0.00008);
+  const { sunDir } = sunDirection(o);
+  // 空は 1 回だけ 6 面の画像に描いて貼る（毎フレーム計算しない）。式の数字は、medium の空（大気の計算）の色に当てはめたもの
   const env = new THREE.Scene();
-  const envSky = new Sky();
-  envSky.scale.setScalar(1000);
-  for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG', 'sunPosition'] as const) envSky.material.uniforms[k].value = u[k].value;
-  env.add(envSky);
-  scene.environment = pmrem.fromScene(env, 0.02).texture;
-  scene.environmentIntensity = 0.55;
-  scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x4a5236, 0.7));
-  const sun = new THREE.DirectionalLight(0xfff0dc, 2.6);
-  scene.add(sun, sun.target);
+  env.add(
+    new THREE.Mesh(
+      new THREE.SphereGeometry(1000, 32, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        uniforms: { sunDir: { value: sunDir } },
+        vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * mat4( mat3( viewMatrix ) ) * vec4( position, 1.0 ); }',
+        fragmentShader: /* glsl */ `
+          uniform vec3 sunDir;
+          varying vec3 vDir;
+          void main() {
+            vec3 d = normalize( vDir );
+            float h = max( d.y, 0.0 );
+            float s = dot( d, sunDir ) - 1.0;
+            vec3 c = vec3( 0.0067, 0.0138, 0.0397 ) + vec3( 0.0693, 0.1429, 0.3273 ) * exp( - 2.94 * h ) + vec3( 0.1536, 0.1628, 0.0 ) * exp( - 10.72 * h );
+            c += vec3( 0.0382, 0.0543, 0.0934 ) * exp( 4.42 * s ) + vec3( 0.26, 0.25, 0.22 ) * exp( 57.6 * s ) + vec3( 1.0, 0.95, 0.85 ) * exp( 500.0 * s ) + 6.0 * exp( 4000.0 * s );
+            gl_FragColor = vec4( c, 1.0 );
+          }`,
+      }),
+    ),
+  );
+  scene.background = environment(renderer, env, 256).texture;
+  const sun = new THREE.DirectionalLight(new THREE.Color(1.3, 1, 0.77), 2.6);
+  sun.position.copy(sunDir);
+  scene.add(sun, new THREE.HemisphereLight(new THREE.Color(0.5, 0.75, 1.15), new THREE.Color(0.42, 0.4, 0.3), 0.75));
+  const ratio = renderer.getPixelRatio();
   return {
     sunDir,
     ready: Promise.resolve(),
     volumetricClouds: false,
-    update(focus) {
-      sun.target.position.copy(focus);
-      sun.position.copy(focus).addScaledVector(sunDir, 3000);
-    },
-    render: () => renderer.render(scene, camera),
+    worldReady() {},
+    compile: (object) => renderer.compileAsync(object, camera, scene),
+    update() {},
+    render: withDynamicResolution(renderer.getContext() as WebGL2RenderingContext, (scale) => renderer.setPixelRatio(ratio * scale), () => renderer.render(scene, camera)),
     setSize: (w, h) => renderer.setSize(w, h),
   };
 }
 
-// 大気の明るさは「太陽を 1」とした相対値で小さいので、空を 10 倍、太陽の光を 10 倍にして露出 1 で見る。
-// 太陽の円盤は元のまま（10 倍すると半精度の上限を超えて画面が黒く崩れる）
-const SKY_GAIN = 10;
-let brightened = false;
+/** 大気の明るさは「太陽を 1」とした小さな値なので、10 倍にして扱う。赤は、3 色だけの計算で強く出る分を抑える（抑えないと、もやが藤色になる） */
+const GAIN = new THREE.Vector3(8.5, 10, 10.8);
+/** 空の白み。ライブラリの既定値は山の上のように澄みきった空気なので、平野の空に近づける（低い所にたまるもやは air.ts で重ねる） */
+const HAZE = 4;
+
+/** 雲と照り返しの計算に使う、太陽の光も 10 倍にした大気。空の計算に使う既定の大気も、ここで 1 回だけ調整する */
+let lit: AtmosphereParameters | null = null;
+function litAtmosphere() {
+  if (lit) return lit;
+  const base = AtmosphereParameters.DEFAULT;
+  base.mieScattering.multiplyScalar(HAZE);
+  base.mieExtinction.multiplyScalar(HAZE);
+  lit = new AtmosphereParameters({ mieScattering: base.mieScattering, mieExtinction: base.mieExtinction });
+  base.skyRadianceToRelativeLuminance.multiply(GAIN);
+  lit.skyRadianceToRelativeLuminance.multiply(GAIN);
+  lit.sunRadianceToRelativeLuminance.multiply(GAIN);
+  return lit;
+}
+
+/** にじみ。明るさを拾う所から半分の細かさで計算する（仕上がりは変わらず、重さは 3 分の 1） */
+function softBloom() {
+  const bloom = new BloomEffect({ intensity: 0.35, luminanceThreshold: 3, luminanceSmoothing: 1, mipmapBlur: true, levels: 6 });
+  const setSize = bloom.setSize.bind(bloom);
+  bloom.setSize = (w, h) => setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+  return bloom;
+}
+
+/** 半径 3 m の AO は、これより遠いと数画素に縮んで見えないので計算しない [m] */
+const AO_FAR = 480;
+
+/** AO とそのぼかしを、近くの画素だけに絞る。境目が見えないよう、手前から少しずつ薄くする */
+function nearOnly(ao: N8AOPostPass) {
+  const { effectShaderQuad, poissonBlurQuad } = ao as unknown as Record<'effectShaderQuad' | 'poissonBlurQuad', { material: THREE.ShaderMaterial }>;
+  const patch = (material: THREE.ShaderMaterial, from: string, to: string) => {
+    if (!material.fragmentShader.includes(from)) throw new Error('n8ao のシェーダーが変わったので、AO の範囲を絞れない');
+    material.fragmentShader = material.fragmentShader.replace(from, to);
+  };
+  const at = 'vec3 worldPos = getWorldPos(depth, vUv);';
+  patch(effectShaderQuad.material, at, `${at}\n      if ( worldPos.z < - ${AO_FAR.toFixed(1)} ) { gl_FragColor = vec4( 1.0 ); return; }`);
+  patch(effectShaderQuad.material, 'gl_FragColor = vec4(occ,', `occ = mix( occ, 1.0, smoothstep( ${(AO_FAR * 0.6).toFixed(1)}, ${AO_FAR.toFixed(1)}, - worldPos.z ) );\n      gl_FragColor = vec4(occ,`);
+  const blurAt = 'vec3 worldPos = getWorldPos(d, vUv);';
+  patch(poissonBlurQuad.material, blurAt, `${blurAt}\n        if ( worldPos.z < - ${AO_FAR.toFixed(1)} ) { gl_FragColor = data; return; }`);
+}
 
 function atmosphereLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: LookOptions): Look {
-  const full = o.level === 'full';
-  if (!brightened) {
-    AtmosphereParameters.DEFAULT.skyRadianceToRelativeLuminance.multiplyScalar(SKY_GAIN);
-    brightened = true;
-  }
+  const full = o.q.look === 'full';
+  const fine = o.q.msaa > 0;
+  const atmosphere = litAtmosphere();
   renderer.toneMapping = THREE.NoToneMapping;
-  renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = true;
-  scene.fog = null;
-  const toECEF = worldToECEF(o.origin);
-  const toWorld = new THREE.Matrix3().setFromMatrix4(toECEF).transpose();
-  const sunECEF = getSunDirectionECEF(o.date, new THREE.Vector3());
-  const sunDir = sunECEF.clone().applyMatrix3(toWorld).normalize();
-
-  const skyMaterial = new SkyMaterial({ moon: false });
-  skyMaterial.sunDirection.copy(sunECEF);
-  skyMaterial.uniforms.worldToECEFMatrix.value.copy(toECEF);
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), skyMaterial);
-  sky.frustumCulled = false;
-  sky.renderOrder = -1;
-  scene.add(sky);
-
-  // 太陽の色は大気から計算する。中は 1 枚の影、高はカスケードの光に影を任せる
-  const sun = new SunDirectionalLight({ distance: 4000 });
-  sun.sunDirection.copy(sunECEF);
-  sun.worldToECEFMatrix.copy(toECEF);
-  sun.intensity = SKY_GAIN;
-  const csm = full
-    ? new CSM({
-        camera,
-        parent: scene,
-        cascades: o.cascades,
-        maxFar: o.shadowFar,
-        mode: 'practical',
-        shadowMapSize: o.shadowMap,
-        shadowBias: -0.0003,
-        lightDirection: sunDir.clone().negate(),
-        lightIntensity: SKY_GAIN,
-        lightMargin: 600,
-      })
-    : null;
-  if (csm) {
-    csm.fade = true;
-    // 遠い段ほど 1 画素が広いので、平らな地面が自分の影で黒ずまないよう押し出しを大きくする
-    csm.lights.forEach((l, i) => {
-      l.shadow.normalBias = 0.5 * (i + 1) ** 2;
-      l.shadow.camera.far = o.shadowFar * 2;
-    });
-    THREE.ShaderChunk.lights_fragment_begin = CSMShader.lights_fragment_begin;
-    THREE.ShaderChunk.lights_pars_begin = CSMShader.lights_pars_begin;
-  } else {
-    setupShadow(sun, o.shadowMap);
-    scene.add(sun, sun.target);
-  }
-  const prepared = new WeakSet<THREE.Material>();
-  // カスケードを受けない材質はカスケードの光を全部足して明るくなりすぎるので、光の当たる材質は全部準備する
-  const prepare = () => {
-    if (!csm) return;
-    scene.traverse((obj) => {
-      const m = (obj as THREE.Mesh).material;
-      if (!m) return;
-      for (const mat of Array.isArray(m) ? m : [m]) {
-        if (prepared.has(mat) || !(mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshLambertMaterial || mat instanceof THREE.MeshPhongMaterial)) continue;
-        prepared.add(mat);
-        const prev = mat.onBeforeCompile;
-        const prevKey = mat.customProgramCacheKey();
-        csm.setupMaterial(mat);
-        const hook = mat.onBeforeCompile;
-        mat.onBeforeCompile = (sh, r) => {
-          prev.call(mat, sh, r);
-          hook.call(mat, sh, r);
-        };
-        mat.customProgramCacheKey = () => `${prevKey}|csm`;
-        mat.needsUpdate = true;
-      }
-    });
+  const { toECEF, sunECEF, sunDir } = sunDirection(o);
+  const drift = full ? null : new THREE.Vector2();
+  patchSunLight(full, drift);
+  if (!full) patchFog(sunDir);
+  // 色と濃さは air.ts の式が決めるので、ここでは材質の霧を有効にするだけ
+  scene.fog = full ? null : new THREE.FogExp2(0xffffff, 1);
+  const makeSky = (params: ConstructorParameters<typeof SkyMaterial>[0]) => {
+    const material = new SkyMaterial({ moon: false, sun: false, ...params });
+    material.sunDirection.copy(sunECEF);
+    material.uniforms.worldToECEFMatrix.value.copy(toECEF);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = -1;
+    return { mesh, material };
   };
+  const sky = createSky(camera, sunDir);
+  scene.add(sky.mesh);
+  const shadow = createSunShadow(renderer, scene, o.staticRoot, o.dynamicRoot, sunDir, o.q);
+  const clouds = full ? createClouds(camera, sunDir, sunECEF, toECEF, atmosphere, fine) : null;
 
-  const aerial = new AerialPerspectiveEffect(camera, { sunDirection: sunECEF });
-  aerial.uniforms.get('worldToECEFMatrix')!.value.copy(toECEF);
-  const clouds = full ? makeClouds(camera, sunECEF, toECEF, aerial) : null;
-
-  const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
+  const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: o.q.msaa });
   composer.addPass(new RenderPass(scene, camera));
-  if (full) {
+  if (clouds) {
     const ao = new N8AOPostPass(scene, camera, window.innerWidth, window.innerHeight);
-    ao.configuration.aoRadius = 6;
+    ao.configuration.aoRadius = 3;
     ao.configuration.distanceFalloff = 1;
-    ao.configuration.intensity = 3;
+    ao.configuration.intensity = 1.6;
     ao.configuration.gammaCorrection = false;
     ao.setQualityMode('Low');
     ao.configuration.halfRes = true;
+    nearOnly(ao);
     composer.addPass(ao);
+    composer.addPass(new EffectPass(camera, clouds, new AirEffect(camera, clouds, sunDir)));
   }
-  const effects: Effect[] = [];
-  if (clouds) effects.push(clouds);
-  effects.push(aerial, new BloomEffect({ intensity: 0.5, luminanceThreshold: 0.9, luminanceSmoothing: 0.3, mipmapBlur: true }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }));
-  composer.addPass(new EffectPass(camera, ...effects));
-  composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: full ? SMAAPreset.HIGH : SMAAPreset.MEDIUM })));
+  composer.addPass(new EffectPass(camera, softBloom(), new PhotoEffect()));
+  const last = new EffectPass(camera, full ? new SMAAEffect({ preset: SMAAPreset.HIGH }) : new FXAAEffect());
+  // 空のなめらかな変化に縞が出ないよう、画面に出す直前にごく細かく散らす
+  last.dithering = true;
+  composer.addPass(last);
 
-  const ready = new PrecomputedTexturesGenerator(renderer).update().then((textures) => {
-    Object.assign(skyMaterial, textures);
-    Object.assign(aerial, textures);
+  const generator = new PrecomputedTexturesGenerator(renderer);
+  const ready = compileAtmosphere(renderer, generator).then(() => generator.update()).then((textures) => {
     if (clouds) Object.assign(clouds, textures);
-    sun.transmittanceTexture = textures.transmittanceTexture;
-    sun.update();
-    // 空を映して、建物や機体の環境光・映り込みにする
+    // 太陽の色は、斜めの空気を通ってきた光から計算する
+    getSunLightColor(textures.transmittanceTexture, new THREE.Vector3(0, 60, 0).applyMatrix4(toECEF), sunECEF, shadow.sun.color, {}, atmosphere);
+    shadow.sun.intensity = 1;
+    // 空は動かないので、1 回だけ 6 面の画像に焼いて使う
+    const seen = makeSky({ ground: false });
+    Object.assign(seen.material, textures);
+    const seenScene = new THREE.Scene();
+    seenScene.add(seen.mesh);
+    sky.setImage(environment(renderer, seenScene, 256).texture);
+    // 空と、太陽に照らされた地面を映して、環境光と映り込みにする（太陽そのものは光として別に計算する）
+    const env = makeSky({ groundAlbedo: GROUND_ALBEDO });
+    Object.assign(env.material, textures);
+    env.material.uniforms.SUN_SPECTRAL_RADIANCE_TO_LUMINANCE.value = atmosphere.sunRadianceToRelativeLuminance;
     const envScene = new THREE.Scene();
-    const envSky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), skyMaterial);
-    envSky.frustumCulled = false;
-    envScene.add(envSky);
-    const cubeRT = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType });
-    const cubeCam = new THREE.CubeCamera(1, 10, cubeRT);
-    cubeCam.position.set(0, 50, 0);
-    cubeCam.update(renderer, envScene);
-    scene.environment = new THREE.PMREMGenerator(renderer).fromCubemap(cubeRT.texture).texture;
-    scene.environmentIntensity = 1;
-    cubeRT.dispose();
+    envScene.add(env.mesh, cloudDome());
+    const cube = environment(renderer, envScene, full ? 256 : 128);
+    scene.environment = new THREE.PMREMGenerator(renderer).fromCubemap(cube.texture).texture;
+    cube.dispose();
+    return compilePasses(composer, camera, scene);
   });
 
+  const ratio = renderer.getPixelRatio();
+  const size = renderer.getSize(new THREE.Vector2());
   return {
     sunDir,
     ready,
     volumetricClouds: !!clouds,
-    update(focus, half) {
-      sun.target.position.copy(csm ? camera.position : focus);
-      sun.update();
-      if (csm) {
-        for (const l of csm.lights) l.color.copy(sun.color);
-        csm.update();
-      } else {
-        fitShadow(sun, focus, half, sunDir);
-      }
+    worldReady: () => shadow.worldReady(),
+    compile: (object) => compileForComposer(composer, object, camera, scene),
+    update(focus, radius) {
+      shadow.update(camera, focus, radius);
+      // 雲は南西の風に乗って、秒速 6 m で流れる
+      const t = performance.now() / 1000;
+      drift?.set(-t * 5, t * 3.3);
     },
-    render() {
-      prepare();
-      composer.render();
-    },
+    render: withDynamicResolution(
+      renderer.getContext() as WebGL2RenderingContext,
+      (scale) => {
+        renderer.setPixelRatio(ratio * scale);
+        composer.setSize(size.x, size.y);
+      },
+      () => composer.render(),
+    ),
     setSize(w, h) {
+      size.set(w, h);
       renderer.setSize(w, h);
       composer.setSize(w, h);
-      csm?.updateFrustums();
     },
   };
-}
-
-function makeClouds(camera: THREE.Camera, sunECEF: THREE.Vector3, toECEF: THREE.Matrix4, aerial: AerialPerspectiveEffect): CloudsEffect {
-  const clouds = new CloudsEffect(camera);
-  clouds.qualityPreset = 'medium';
-  clouds.coverage = 0.32;
-  clouds.sunDirection.copy(sunECEF);
-  clouds.worldToECEFMatrix.copy(toECEF);
-  const tex2d = (url: string) =>
-    new THREE.TextureLoader().load(url, (t) => {
-      t.minFilter = THREE.LinearMipMapLinearFilter;
-      t.magFilter = THREE.LinearFilter;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.colorSpace = THREE.NoColorSpace;
-      t.needsUpdate = true;
-    });
-  const tex3d = (url: string, size: number) =>
-    new DataTextureLoader(THREE.Data3DTexture, parseUint8Array, {
-      width: size,
-      height: size,
-      depth: size,
-      format: THREE.RedFormat,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      wrapS: THREE.RepeatWrapping,
-      wrapT: THREE.RepeatWrapping,
-      wrapR: THREE.RepeatWrapping,
-      colorSpace: THREE.NoColorSpace,
-    }).load(url);
-  clouds.localWeatherTexture = tex2d('/clouds/local_weather.png');
-  clouds.turbulenceTexture = tex2d('/clouds/turbulence.png');
-  clouds.shapeTexture = tex3d('/clouds/shape.bin', CLOUD_SHAPE_TEXTURE_SIZE);
-  clouds.shapeDetailTexture = tex3d('/clouds/shape_detail.bin', CLOUD_SHAPE_DETAIL_TEXTURE_SIZE);
-  clouds.stbnTexture = new STBNLoader().load(DEFAULT_STBN_URL);
-  // 雲の影と光の筋を、空気遠近の計算に渡す
-  const link = () => {
-    aerial.overlay = clouds.atmosphereOverlay;
-    aerial.shadow = clouds.atmosphereShadow;
-    aerial.shadowLength = clouds.atmosphereShadowLength;
-  };
-  clouds.events.addEventListener('change', link);
-  link();
-  return clouds;
 }

@@ -5,5 +5,5 @@
     "types": ["@cloudflare/workers-types", "node"]
   },
   "include": ["worker", "tests", "src/content", "src/sim"],
-  "exclude": ["tests/render.test.ts"]
+  "exclude": ["tests/render.test.ts", "tests/dynamicResolution.test.ts"]
 }

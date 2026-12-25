@@ -1,4 +1,5 @@
 // 格納庫（ミッション・機体・燃料・搭乗者・軌跡・設定の選択）と、音をつくるエディタ。
+import { QUALITIES, QUALITY_LABEL, isQuality } from '../render/quality';
 import { FUELS, MAX_PASSENGERS, MODES, PASSENGERS, VEHICLES, fuelById, fuelsFor, modeById, vehicleById } from '../content/index';
 import type { CustomPassenger, FuelDef, ModeDef, PassengerDef, SoundRecipe, VehicleDef } from '../content/types';
 import { validatePassenger } from '../content/validate';
@@ -66,7 +67,7 @@ export class Hangar {
       trail: settings.trail ?? { mode: 'auto', color: '#ff4fa3', style: 'ribbon' },
       vehicleColor: settings.vehicleColor ?? null,
       volumes: settings.volumes ?? { master: 0.8, engine: 0.7, passengers: 0.9 },
-      quality: ['low', 'medium', 'high'].includes(settings.quality ?? '') ? settings.quality : matchMedia('(pointer: coarse)').matches ? 'medium' : 'high',
+      quality: isQuality(settings.quality) ? settings.quality : matchMedia('(pointer: coarse)').matches ? 'medium' : 'high',
     };
     $('#btn-back-title').innerHTML = icon('back');
     $('#btn-new-passenger').addEventListener('click', () => this.openEditor(null));
@@ -286,17 +287,15 @@ export class Hangar {
       <div class="vol">全体 <input type="range" id="vol-master" min="0" max="1" step="0.05" value="${v.master}" /></div>
       <div class="vol">エンジン <input type="range" id="vol-engine" min="0" max="1" step="0.05" value="${v.engine}" /></div>
       <div class="vol">搭乗者 <input type="range" id="vol-passengers" min="0" max="1" step="0.05" value="${v.passengers}" /></div>
-      <div class="subhead">描画の重さ（重いと感じたら低く。切り替えると読み込み直します）</div>
+      <div class="subhead">グラフィック（重いと感じたら低く。切り替えると読み込み直します）</div>
       <div class="opts" id="quality">
-        ${(['low', 'medium', 'high'] as const)
-          .map((q) => `<button data-v="${q}" class="${this.settings.quality === q ? 'on' : ''}">${{ low: '低', medium: '中', high: '高' }[q]}</button>`)
-          .join('')}
+        ${QUALITIES.map((q) => `<button data-v="${q}" class="${this.settings.quality === q ? 'on' : ''}">${QUALITY_LABEL[q]}</button>`).join('')}
       </div>
       ${this.facts([
         ['パソコン', '矢印キー ／ W・S ／ C'],
         ['スマホ', '左スティック ／ 右バー'],
       ])}
-      <p class="subhead"><a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>（標高タイル・航空写真を加工して作成） ／ 建物: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> ／ 筑波大学非公式</p>
+      <p class="subhead"><a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>（標高タイル・航空写真を加工して作成） ／ 建物の形: <a href="https://www.geospatial.jp/ckan/dataset/plateau-08220-tsukuba-shi-2023" target="_blank" rel="noopener">3D都市モデル（Project PLATEAU）つくば市（2023年度）</a>（国土交通省）を加工して作成 ／ 建物の名前と一部の形・道・森・水域: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> ／ 声: VOICEVOX Nemo ／ 音: AI（OpenAI の Sound）で作成 ／ 筑波大学非公式</p>
     </div>`;
   }
 

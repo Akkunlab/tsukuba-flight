@@ -28,6 +28,16 @@ describe('何もしなくても飛び立てる', () => {
   }
 });
 
+it('前を押したまま発進しても、格納庫や管制塔にぶつからない', () => {
+  for (const v of VEHICLES) {
+    for (const fuel of fuelsFor(v)) {
+      const f = new Flight(world, { vehicle: v, fuel, mode: modeById('tour'), seed: 1 });
+      for (let t = 0; t < COUNTDOWN + 15 && f.phase !== 'ended'; t += DT) f.update(f.phase === 'flying' ? { x: 0, y: 1, throttle: f.launchThrottle } : { x: 0, y: 0, throttle: 0 }, DT);
+      expect(f.cause, `${v.id} ${fuel.id}`).not.toMatch(/格納庫|管制塔/);
+    }
+  }
+});
+
 describe('燃料が切れると落ちる', () => {
   for (const v of VEHICLES) {
     it(v.id, () => {

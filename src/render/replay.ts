@@ -1,6 +1,7 @@
 // 飛行のリプレイ。記録したフレームを補間して再生し、カメラを切り替えながら見せる。
 import * as THREE from 'three';
 import type { ReplayFrame } from '../sim/flight';
+import type { World } from '../sim/world';
 
 export interface ReplayPose {
   t: number;
@@ -98,7 +99,8 @@ export class ReplayPlayer {
     return p;
   }
 
-  place(cam: THREE.PerspectiveCamera, pose: ReplayPose, radius: number, ground: (x: number, z: number) => number) {
+  place(cam: THREE.PerspectiveCamera, pose: ReplayPose, radius: number, world: World) {
+    const ground = (x: number, z: number) => world.surfaceHeight(x, z).height;
     const r = Math.max(radius, 1.5);
     const fx = Math.sin(pose.yaw);
     const fz = -Math.cos(pose.yaw);
@@ -111,12 +113,16 @@ export class ReplayPlayer {
         cam.position.set(p.x + fz * (r * 6 + 14), p.y + r, p.z - fx * (r * 6 + 14));
         break;
       case 'tower':
-        // 少し先の地上から見上げる（中継カメラ風）
+        // 少し先の地上から見上げる（中継カメラ風）。木に埋もれない高さに置く
         if (this.towerPos.lengthSq() === 0) {
           const ahead = r * 30 + 120;
-          const tx = p.x + fx * ahead + fz * 60;
-          const tz = p.z + fz * ahead - fx * 60;
-          this.towerPos.set(tx, ground(tx, tz) + 12, tz);
+          // 建物で機体が見えないときは、反対側か、もっと高い所に置く
+          for (const [side, up] of [[60, 24], [-60, 24], [60, 75], [-60, 75]]) {
+            const tx = p.x + fx * ahead + fz * side;
+            const tz = p.z + fz * ahead - fx * side;
+            this.towerPos.set(tx, ground(tx, tz) + up, tz);
+            if (!world.blocked(this.towerPos, p)) break;
+          }
         }
         cam.position.copy(this.towerPos);
         break;
