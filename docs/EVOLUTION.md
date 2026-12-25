@@ -29,12 +29,13 @@ npm run evolve:pick                      # evolution/direction.json に「何を
 - 秘密の値（トークン、URL のクエリなど）をリポジトリに書かない
 - `npm test` と `npm run test:e2e` を通す。main に直接 push しない
 - `evolve:stats` が失敗したら世代を進めない
-- 地図の出典表示（国土地理院・OpenStreetMap）を消さない
+- 地図の出典表示（国土地理院・OpenStreetMap・Project PLATEAU）を消さない
 
 ## 大事にしたいこと
 
 - 「スタート！」のあと何もしなくても飛び立てる（テストで確認している）
 - パソコンとスマホの両方で遊べる
+- グラフィックの「低」は、GPU の弱い環境でも遊べる軽さを保つ（ブラウザのテストは CPU だけで描いている）
 
 これ以外（見た目、乗り物やモードの数、依存パッケージ、差分の大きさ、既存要素の入れ替えや削除など）は自由に変えてよい。
 これまでの好みの参考：絵文字より線画の SVG、アニメ調より本物っぽい見た目、選択肢は少なく面白いもの。
@@ -43,7 +44,7 @@ npm run evolve:pick                      # evolution/direction.json に「何を
 
 | やりたいこと | 触るファイル |
 | --- | --- |
-| 乗り物を足す | `src/content/vehicles.ts`、見た目は `src/render/vehicleMesh.ts` の `SHAPES`、アイコンは `src/ui/icons.ts` |
+| 乗り物を足す | `src/content/vehicles.ts`、見た目は `src/render/vehicleMesh.ts` の `SHAPES`（`make` に、three.js の部品で形を組む関数を書く）、アイコンは `src/ui/icons.ts` |
 | 燃料を足す | `src/content/fuels.ts` |
 | 搭乗者（音）を足す | `src/content/passengers.ts`（`SoundRecipe` を組む） |
 | エンジン音の種類を足す | `src/content/types.ts` の `EngineKind` と `src/audio/sound.ts` の `EngineSound` |
@@ -52,6 +53,8 @@ npm run evolve:pick                      # evolution/direction.json に「何を
 | アイコンを足す | `src/ui/icons.ts` の `P`（24×24 の線画。`stroke="currentColor"`） |
 | 画面（格納庫・計器・結果） | `index.html`、`src/style.css`、`src/ui/hangar.ts`、`src/main.ts` |
 | 飛び方を足す | `src/sim/physics.ts`（新しい `FlightModel`）。テストを必ず足す |
+| 描画の細かさと重さ | `src/render/quality.ts`（低・中・高・最高の 4 段。重さに関わる数字はここにまとめてある） |
+| 地図のデータ（地面の写真・建物・木・道・影） | `scripts/data/README.md` の手順で作り直す |
 | 検査の範囲 | `src/content/validate.ts` |
 
 座標：原点は筑波大学の中ほど（北緯 36.106、東経 140.102）。x が東、z が南（北は -z）、単位は m。

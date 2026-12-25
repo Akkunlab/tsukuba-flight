@@ -16,7 +16,7 @@ WebGL（three.js） ・ パソコンとスマホ ・ インストール不要 �
 
 ## どんなゲーム？
 
-実際の地形・航空写真・約 8,600 棟の建物でつくった筑波大学のまわりを飛ぶゲームです。
+筑波大学のまわりを飛ぶゲームです。実際の地形・航空写真・3D 都市モデルをもとに、約 18,500 棟の建物と約 13 万本の木を再現しています。
 小型プロペラ機から UFO まで、好きな機体に好きな燃料を積み、ハチやクラリネットを乗せて飛び立ちます。
 乗せた搭乗者の音楽は、速さ・上昇・旋回に合わせてその場で変わります。
 
@@ -70,6 +70,27 @@ WebGL（three.js） ・ パソコンとスマホ ・ インストール不要 �
 
 <br clear="right">
 
+## グラフィック
+
+格納庫の「設定」で 4 段階から選べます。初期設定は、パソコンなら「高」、スマホなら「中」です。
+
+| 段階 | 見え方 | 向いている環境 |
+| --- | --- | --- |
+| **最高** | 「高」と同じ物を、より細かく、より遠くまで描く | ゲーム用の GPU があるパソコン |
+| **高** | 立体的な雲、奥行きのある外壁、窓の奥の部屋、近くの木の葉、とまっている車まで描く | ふつうのパソコン |
+| **中** | 雲・外壁・木の描き方を簡単にして、空気のかすみ・影・水面の映り込みは残す | スマホ、ノートパソコン |
+| **低** | あらかじめ影を描き込んだ写真で立体感を出す | 古いパソコン |
+
+はじめて開くときの通信量は、「最高」と「高」が約 100 MB、「中」が約 37 MB、「低」が約 10 MB です。
+
+操縦の邪魔にならないよう、どの段階でも処理を軽くする工夫をしています。
+
+- **影は先に計算しておく**：太陽の向きが変わらないので、建物と木の影や建物のきわの暗がりをあらかじめ計算して画像にしてある
+- **遠い物は簡単に描く**：木は、近くでは葉を 1 枚ずつ描き、遠くではさまざまな角度から描いておいた絵に切り替える。建物や車も、離れるほど簡単な形にする
+- **まとめて描く**：同じ形の物は、1 回の命令でまとめて描く
+- **画像は圧縮したまま使う**：GPU がそのまま読める形式（KTX2）で保存し、カメラに近い所から順に、より細かい画像に差し替える
+- **重いときは自動で軽くする**：描画の遅れが続いたら解像度を少しずつ下げ、余裕ができたら元に戻す
+
 ## 遊ばれるほど変わる仕組み
 
 ```mermaid
@@ -102,7 +123,10 @@ npm run test:e2e   # ブラウザでの通しテスト
 
 - コード：[MIT](LICENSE)
 - 標高・航空写真：[国土地理院](https://maps.gsi.go.jp/development/ichiran.html)のタイルを加工して作成（[利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)）
-- 建物・森・水域：© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors（[ODbL](https://opendatacommons.org/licenses/odbl/1-0/)）
+- 建物の形：[3D都市モデル（Project PLATEAU）つくば市（2023年度）](https://www.geospatial.jp/ckan/dataset/plateau-08220-tsukuba-shi-2023)（国土交通省）を加工して作成
+- 建物の名前と一部の形・道・森・水域：© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors（[ODbL](https://opendatacommons.org/licenses/odbl/1-0/)）
+- 木・草・舗装の素材：[Poly Haven](https://polyhaven.com)・[ambientCG](https://ambientcg.com)（CC0。使った素材の一覧は [scripts/data/README.md](scripts/data/README.md)）
 - 雲のテクスチャ：[three-geospatial](https://github.com/takram-design-engineering/three-geospatial)（MIT）
+- 圧縮した画像（KTX2）の変換器：[Basis Universal](https://github.com/BinomialLLC/basis_universal) v1.50 © Binomial LLC（Apache License 2.0）。変換器に含まれる Zstandard は © Facebook, Inc.（BSD）。条文は [public/basis/](public/basis/)
 
 筑波大学とは関係のない非公式のファンゲームです。滑走路と発射台は架空のものです。
