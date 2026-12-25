@@ -295,7 +295,7 @@ export class Hangar {
         ['パソコン', '矢印キー ／ W・S ／ C'],
         ['スマホ', '左スティック ／ 右バー'],
       ])}
-      <p class="subhead"><a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>（標高タイル・航空写真を加工して作成） ／ 建物の形: <a href="https://www.geospatial.jp/ckan/dataset/plateau-08220-tsukuba-shi-2023" target="_blank" rel="noopener">3D都市モデル（Project PLATEAU）つくば市（2023年度）</a>（国土交通省）を加工して作成 ／ 建物の名前と一部の形・道・森・水域: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> ／ 筑波大学非公式</p>
+      <p class="subhead"><a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>（標高タイル・航空写真を加工して作成） ／ 建物の形: <a href="https://www.geospatial.jp/ckan/dataset/plateau-08220-tsukuba-shi-2023" target="_blank" rel="noopener">3D都市モデル（Project PLATEAU）つくば市（2023年度）</a>（国土交通省）を加工して作成 ／ 建物の名前と一部の形・道・森・水域: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> ／ 声: VOICEVOX Nemo ／ 音: AI（OpenAI の Sound）で作成 ／ 筑波大学非公式</p>
     </div>`;
   }
 

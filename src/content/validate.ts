@@ -4,7 +4,7 @@ import type { FuelDef, ModeDef, PassengerDef, SceneryDef, SoundRecipe, VehicleDe
 
 const WAVES = ['sine', 'square', 'sawtooth', 'triangle', 'noise'];
 const MODELS = ['plane', 'hover', 'rocket', 'balloon'];
-const ENGINES = ['jet', 'prop', 'rotor', 'multirotor', 'rocket', 'burner', 'hiss', 'whoosh', 'pedal', 'ufo', 'shimmer', 'soar', 'none'];
+const ENGINES = ['jet', 'prop', 'rotor', 'multirotor', 'rocket', 'burner', 'hiss', 'whoosh', 'pedal', 'ufo', 'shimmer', 'soar', 'airship', 'rocketbike', 'fans', 'paper', 'none'];
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
@@ -44,10 +44,6 @@ export function validateSound(s: SoundRecipe, where: string): string[] {
   num(e, `${where}.detune`, s.detune, 0, 200);
   num(e, `${where}.glide`, s.glide, 0, 1);
   num(e, `${where}.gain`, s.gain, 0, 1);
-  if (s.harmonics) {
-    if (!Array.isArray(s.harmonics) || s.harmonics.length > 32) e.push(`${where}.harmonics: 32 個までの配列`);
-    else s.harmonics.forEach((h, i) => num(e, `${where}.harmonics[${i}]`, h, 0, 1));
-  }
   if (s.follow?.altitude !== undefined) num(e, `${where}.follow.altitude`, s.follow.altitude, -12, 12);
   if (s.follow?.speed !== undefined) num(e, `${where}.follow.speed`, s.follow.speed, 0, 4);
   return e;

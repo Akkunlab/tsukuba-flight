@@ -260,6 +260,7 @@ async function init() {
   audio.volumes = { ...hangar.settings.volumes };
   hangar.onChange = () => {
     saveSettings(hangar.settings);
+    loadSounds();
     if (screen === 'hangar') updatePreview();
   };
   renderTitle();
@@ -270,6 +271,14 @@ async function init() {
   preloadVehicle(vehicleById(hangar.settings.vehicle).shape, Q.vehicle)
     .then((shape) => look.compile(shape))
     .catch(() => undefined);
+  loadSounds();
+}
+
+/** 選んである機体と搭乗者の音を、飛ぶ前に読んでおく */
+function loadSounds() {
+  const s = hangar.settings;
+  const riders = s.passengers.map((id) => passengerById(id, hangar.custom)?.sound).filter((r) => !!r);
+  void audio.prepare(vehicleById(s.vehicle).engine, riders);
 }
 
 function renderTitle() {
@@ -351,6 +360,7 @@ function updateHangarPreview(dt: number) {
 function startFlight() {
   const s = hangar.settings;
   audio.unlock();
+  loadSounds();
   const vehicle = vehicleById(s.vehicle);
   const fuel = fuelById(s.fuel);
   const mode = modeById(s.mode);
@@ -389,7 +399,7 @@ function startFlight() {
   $('#help').classList.remove('hidden');
   setTimeout(() => $('#help').classList.add('hidden'), 9000);
   showMessage('');
-  audio.say('よーい');
+  audio.sfx('ready');
 }
 
 function showMessage(text: string, seconds = 2.5) {
@@ -408,7 +418,7 @@ function handleEvents(ev: FlightEvent[]) {
         $('#hud-count').textContent = 'スタート！';
         setTimeout(() => ($('#hud-count').textContent = ''), 900);
         audio.sfx('go');
-        audio.say('スタート！');
+        audio.sfx('start');
         controls.reset(flight!.launchThrottle);
         break;
       case 'takeoff':
@@ -426,7 +436,7 @@ function handleEvents(ev: FlightEvent[]) {
         break;
       case 'pop':
         recEvent(EVENT.pop);
-        audio.sfx('checkpoint');
+        audio.sfx('pop');
         balloons.pop(e.value!);
         showMessage(`風船 ${flight!.stats.targets} / ${flight!.targets.length}`, 1.5);
         break;
@@ -438,7 +448,9 @@ function handleEvents(ev: FlightEvent[]) {
         showMessage('接地', 1.2);
         const { pos, vel } = flight!.craft;
         const at = new THREE.Vector3(pos.x, world.surfaceHeight(pos.x, pos.z).height, pos.z);
-        explosion.touchdown(at, new THREE.Vector3(vel.x, 0, vel.z), flight!.setup.vehicle.radius, pavedDistance(pos.x, pos.z) < 0);
+        const paved = pavedDistance(pos.x, pos.z) < 0;
+        audio.sfx(paved ? 'paved' : 'grass');
+        explosion.touchdown(at, new THREE.Vector3(vel.x, 0, vel.z), flight!.setup.vehicle.radius, paved);
         break;
       }
       case 'warning':
@@ -810,7 +822,7 @@ function updateReplay(dt: number) {
   const end = replay.frames[replay.frames.length - 1][0];
   const atEnd = pose.t >= end - 0.02;
   poseModel(model, pose.pos, pose.yaw, pose.pitch, pose.roll, pose.throttle, dt, false);
-  if (balloons.replayAt(pose.t, f.popTimes).length) audio.sfx('checkpoint');
+  if (balloons.replayAt(pose.t, f.popTimes).length) audio.sfx('pop');
   if (replay.crashed) {
     model.group.visible = !atEnd;
     if (atEnd && !replayExploded) {

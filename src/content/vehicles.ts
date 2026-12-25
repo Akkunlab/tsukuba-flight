@@ -37,8 +37,8 @@ export const VEHICLES: VehicleDef[] = [
     climbRate: 16,
     takeoffSpeed: 25,
     fuelUse: 1.0,
-    engine: 'rocket',
-    enginePitch: 1.5,
+    engine: 'rocketbike',
+    enginePitch: 1,
   },
   {
     id: 'ufo',
@@ -113,8 +113,8 @@ export const VEHICLES: VehicleDef[] = [
     climbRate: 6,
     takeoffSpeed: 12,
     fuelUse: 0.4,
-    engine: 'whoosh',
-    enginePitch: 1.4,
+    engine: 'paper',
+    enginePitch: 1,
   },
   {
     id: 'glider',
@@ -133,7 +133,7 @@ export const VEHICLES: VehicleDef[] = [
     takeoffSpeed: 16,
     fuelUse: 0.35,
     engine: 'soar',
-    enginePitch: 0.7,
+    enginePitch: 1,
   },
   {
     id: 'heli',
@@ -170,8 +170,8 @@ export const VEHICLES: VehicleDef[] = [
     climbRate: 7,
     takeoffSpeed: 0,
     fuelUse: 0.6,
-    engine: 'multirotor',
-    enginePitch: 0.55,
+    engine: 'fans',
+    enginePitch: 1,
   },
   {
     id: 'balloon',
@@ -209,7 +209,7 @@ export const VEHICLES: VehicleDef[] = [
     takeoffSpeed: 0,
     fuelUse: 0.55,
     engine: 'whoosh',
-    enginePitch: 1.1,
+    enginePitch: 1,
   },
   {
     id: 'carpet',
@@ -228,7 +228,7 @@ export const VEHICLES: VehicleDef[] = [
     takeoffSpeed: 0,
     fuelUse: 0.45,
     engine: 'shimmer',
-    enginePitch: 0.85,
+    enginePitch: 1,
   },
   {
     id: 'blimp',
@@ -246,7 +246,7 @@ export const VEHICLES: VehicleDef[] = [
     climbRate: 5,
     takeoffSpeed: 0,
     fuelUse: 0.35,
-    engine: 'rotor',
-    enginePitch: 0.5,
+    engine: 'airship',
+    enginePitch: 1,
   },
 ];
