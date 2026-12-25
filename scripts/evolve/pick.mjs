@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const CATEGORIES = [
-  { id: 'vehicle', weight: 3, hint: '新しい乗り物（content/vehicles.ts + render/vehicleMesh.ts の見た目）' },
+  { id: 'vehicle', weight: 3, hint: '新しい乗り物（content/vehicles.ts + render/vehicleMesh.ts の SHAPES に make で組んだ見た目）' },
   { id: 'passenger', weight: 3, hint: '新しい搭乗者と音（content/passengers.ts の SoundRecipe）' },
   { id: 'fuel', weight: 2, hint: '新しい燃料（content/fuels.ts）' },
   { id: 'scenery', weight: 3, hint: '景色の追加（world/scenery.ts にビルダー + content/scenery.ts）' },

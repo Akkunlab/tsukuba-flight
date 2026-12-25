@@ -1,6 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
-import { createLook, type LookLevel } from './render/look';
+import { createLook } from './render/look';
+import { QUALITY, isQuality, type Quality } from './render/quality';
 import { EVOLUTION_LOG, GENERATION, SCENERY, fuelById, modeById, passengerById, vehicleById } from './content/index';
 import type { PassengerDef } from './content/types';
 import { AudioEngine } from './audio/sound';
@@ -11,9 +12,20 @@ import { Flight, RING_RADIUS, type FlightEvent, type Phase } from './sim/flight'
 import { forward } from './sim/physics';
 import { PAD, World, flatHeights, inRunwayArea, type GridSpec, type WorldFile } from './sim/world';
 import { loadHeights } from './world/dem';
-import { buildAirfield, buildBuildings, buildTerrain, buildTrees, buildWater, loadTexture, makePhotoSampler } from './world/terrain';
+import { buildAirfield } from './world/airfield';
+import { pavedDistance } from './world/airfieldSurface';
+import { buildBuildings } from './world/buildings';
+import { buildGround } from './world/ground';
+import { buildTrees } from './world/trees';
+import { buildWater } from './world/water';
+import { loadPhotoTiles } from './world/photoTiles';
+import { buildOutskirts } from './world/outskirts';
+import { buildRoads } from './world/roads';
+import { buildStreets, type StreetsFile } from './world/streets';
+import { loadPhotoSampler } from './world/textures';
+import type { BuildContext, WorldPart } from './world/part';
 import { buildScenery, textSprite, type SceneryObject } from './world/scenery';
-import { buildVehicleModel, type VehicleModel } from './render/vehicleMesh';
+import { buildVehicleModel, preloadVehicle, type VehicleModel } from './render/vehicleMesh';
 import { Balloons, Explosion, Rings, Trail, blobShadow, pathLine } from './render/effects';
 import { ReplayPlayer, type ReplayCamera } from './render/replay';
 import { fetchSummary, flushQueue, loadSettings, playerId, randomId, saveBest, saveSettings, sendFlight } from './net/api';
@@ -24,18 +36,11 @@ const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 document.body.classList.add(isTouch ? 'touch' : 'desktop');
 
-/** 描画の重さ。?quality=low|medium|high でも指定できる（省略時はスマホ medium、パソコン high） */
-type Quality = 'low' | 'medium' | 'high';
-const isQuality = (q: unknown): q is Quality => q === 'low' || q === 'medium' || q === 'high';
+/** グラフィックの段階。?quality=low|medium|high|ultra でも指定できる（省略時はスマホ medium、パソコン high） */
 const qParam = new URLSearchParams(location.search).get('quality');
 const qSaved = loadSettings().quality;
 const quality: Quality = isQuality(qParam) ? qParam : isQuality(qSaved) ? qSaved : isTouch ? 'medium' : 'high';
-// renderScale は画面の画素に対する描画の細かさ（文字や計器は HTML なので常にくっきり）
-const Q = {
-  low: { look: 'basic', renderScale: 0.8, maxRatio: 1, shadowMap: 1024, shadowHalf: 200, trees: 2500, treeShadows: false, clouds: 15, sampler: 512 },
-  medium: { look: 'atmosphere', renderScale: 1, maxRatio: 1, shadowMap: 2048, shadowHalf: 300, trees: 6000, treeShadows: false, clouds: 30, sampler: 1024 },
-  high: { look: 'full', renderScale: 1, maxRatio: 1.25, shadowMap: 2048, shadowHalf: 420, trees: 14000, treeShadows: true, clouds: 0, sampler: 2048 },
-}[quality] as { look: LookLevel; renderScale: number; maxRatio: number; shadowMap: number; shadowHalf: number; trees: number; treeShadows: boolean; clouds: number; sampler: number };
+const Q = QUALITY[quality];
 
 const debug = { errors: [] as string[], frames: 0 };
 window.addEventListener('error', (e) => debug.errors.push(String(e.message)));
@@ -50,14 +55,25 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 90000);
 camera.position.set(0, 400, 900);
-// 太陽の位置は日時から決める（10 月下旬の午後 3 時半、南西からの低い光）
+// 動かない物（影は最初に 1 回だけ描く）と、動く物（影を毎フレーム描く）を分けておく
+const staticRoot = new THREE.Group();
+const dynamicRoot = new THREE.Group();
+scene.add(staticRoot, dynamicRoot);
+// 太陽の位置は日時から決める（9 月下旬の午後 3 時前、西南西、高さ 32 度）。影の焼き込み（scripts/data）も同じ日時を使う
 const look = createLook(renderer, scene, camera, {
-  level: Q.look,
-  shadowMap: Q.shadowMap,
-  cascades: 3,
-  shadowFar: 6000,
+  q: Q,
+  staticRoot,
+  dynamicRoot,
   origin: { lat: 36.106, lon: 140.102, height: 25 },
-  date: new Date('2026-10-27T15:30:00+09:00'),
+  date: new Date('2026-09-23T14:45:00+09:00'),
+});
+
+// 描画の環境が失われると、焼いた空や影の地図も消える（スマホで別のアプリへ移ったときなど）。戻ったら読み込み直す。続けて失うときは、くり返さない
+canvas.addEventListener('webglcontextrestored', () => {
+  const key = 'tsukuba-flight-restored';
+  if (Date.now() - Number(sessionStorage.getItem(key)) < 60_000) return;
+  sessionStorage.setItem(key, String(Date.now()));
+  location.reload();
 });
 
 window.addEventListener('resize', () => {
@@ -75,16 +91,15 @@ let flight: Flight | null = null;
 let model: VehicleModel | null = null;
 let passengersOnBoard: PassengerDef[] = [];
 let scenery: SceneryObject[] = [];
-let water: THREE.Mesh | null = null;
+const parts: WorldPart[] = [];
 const trail = new Trail();
 const rings = new Rings();
 const balloons = new Balloons();
-const explosion = new Explosion();
-explosion.brightness = quality === 'low' ? 1 : 5;
+const explosion = new Explosion(Q.look === 'basic');
 const shadow = blobShadow();
 const replay = new ReplayPlayer();
 let route: THREE.Group | null = null;
-scene.add(trail.mesh, rings.group, balloons.group, explosion.group, shadow);
+dynamicRoot.add(trail.mesh, rings.group, balloons.group, explosion.group, shadow);
 let cameraMode: 'chase' | 'far' | 'cockpit' = 'chase';
 let paused = false;
 let endTimer = 0;
@@ -123,7 +138,7 @@ function setScreen(s: Screen) {
   document.body.classList.toggle('in-hangar', s === 'hangar');
   controls.enabled = s === 'flying';
   if (s !== 'hangar' && previewModel) {
-    scene.remove(previewModel.group);
+    dynamicRoot.remove(previewModel.group);
     previewModel = null;
   }
   if (s !== 'result') {
@@ -139,7 +154,10 @@ function setScreen(s: Screen) {
   if (s === 'title') void renderSummary();
 }
 
+/** 始められないと分かった後は、残りの部品が案内の文を書き換えないようにする */
+let failed = false;
 function setLoading(p: number, text?: string) {
+  if (failed) return;
   $('#loading-fill').style.width = `${Math.round(p * 100)}%`;
   if (text) $('#loading-text').textContent = text;
 }
@@ -166,15 +184,23 @@ async function fetchWorld(): Promise<WorldFile> {
   return JSON.parse(new TextDecoder().decode(buf));
 }
 
+/** 道・街灯・鉄塔のデータ。飾りなので、読めなくても遊べるように空で続ける */
+async function fetchStreets(): Promise<StreetsFile> {
+  try {
+    return await (await fetch('/data/streets.json')).json();
+  } catch (e) {
+    console.warn('道のデータを読み込めませんでした', e);
+    return { roads: [], signals: [], lamps: [], poles: [], towers: [], lines: [] };
+  }
+}
+
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 async function init() {
   setLoading(0.05, '地形データを読み込んでいます…');
-  const [file, nearTex, farTex] = await Promise.all([
-    fetchWorld(),
-    loadTexture('/data/near.jpg', renderer),
-    loadTexture('/data/far.jpg', renderer),
-  ]);
+  const [file, streets] = await Promise.all([fetchWorld(), fetchStreets()]);
+  // 送電線の鉄塔にもぶつかる
+  for (const [x, z, h] of streets.towers) file.buildings.push({ p: [[x - 2, z - 2], [x + 2, z - 2], [x + 2, z + 2], [x - 2, z + 2]], h, n: '送電線の鉄塔', t: 'tower' });
   setLoading(0.45, '国土地理院から標高を読み込んでいます…');
   const heights = (spec: GridSpec) =>
     loadHeights(spec, (d, t) => setLoading(0.45 + 0.15 * (d / t))).catch((e) => {
@@ -182,32 +208,55 @@ async function init() {
       console.warn('標高タイルを読み込めませんでした', e);
       return flatHeights(spec);
     });
-  const [near, far] = await Promise.all([
-    heights(file.near),
-    heights(file.far),
-    look.ready.catch((e) => console.warn('大気の計算に失敗しました', e)),
-  ]);
+  // 大気の計算は、世界を組み立てる間に進める
+  const sky = look.ready.catch((e) => console.warn('大気の計算に失敗しました', e));
+  const [near, far] = await Promise.all([heights(file.near), heights(file.far)]);
   setLoading(0.6, 'キャンパスを組み立てています…');
   await tick();
   world = new World({ ...file, near, far });
-  scene.add(buildTerrain(world, nearTex, farTex));
-  const sampler = makePhotoSampler(nearTex.image as HTMLImageElement, world, Q.sampler);
-  setLoading(0.72, '建物を建てています…');
-  await tick();
-  scene.add(buildBuildings(world, sampler));
-  setLoading(0.85, '木を植えています…');
-  await tick();
-  scene.add(buildTrees(world, Q.trees, Q.treeShadows));
-  water = buildWater(world);
-  scene.add(water);
-  scene.add(buildAirfield(world));
+  const [photo, tiles] = await Promise.all([loadPhotoSampler(world, Q.ground.photo === 'lite' ? '/data/near.jpg' : '/data/ground/near.jpg'), loadPhotoTiles(renderer, world, Q)]);
+  const ctx: BuildContext = { renderer, world, q: Q, sunDir: look.sunDir, photo, tiles };
+  const steps: [string, (c: BuildContext) => Promise<WorldPart>][] = [
+    ['地面に写真を貼っています…', buildGround],
+    ['建物を建てています…', buildBuildings],
+    ['木を植えています…', buildTrees],
+    ['池に水を張っています…', buildWater],
+    ['滑走路を敷いています…', buildAirfield],
+    ['道を敷いています…', (c) => buildRoads(c, streets)],
+    ['車を走らせています…', (c) => buildStreets(c, streets)],
+    ['遠くの街を並べています…', buildOutskirts],
+  ];
+  // 画像が届くのを待つ間に次の部品を進められるよう、まとめて始める
+  let built = 0;
+  await Promise.all(
+    steps.map(async ([text, build], i) => {
+      for (let k = 0; k <= i; k++) await tick();
+      setLoading(0.62 + 0.3 * (built / steps.length), text);
+      const part = await build(ctx).catch((e): WorldPart => {
+        // 地面と建物（当たり判定がある）が無いと遊べない。ほかの部品は、省いて始める
+        if (build === buildGround || build === buildBuildings) throw e;
+        console.warn(`読み込めなかったので、省いて始めます（${text}）`, e);
+        return { object: new THREE.Group() };
+      });
+      parts.push(part);
+      staticRoot.add(part.object);
+      setLoading(0.62 + 0.3 * (++built / steps.length));
+    }),
+  );
+  await sky;
+  look.worldReady();
   // 物理ベースの空は明るいので、光の当たらない雲を空に負けない明るさにする
   const sceneryDefs = SCENERY.flatMap((d) => (d.kind !== 'clouds' ? [d] : look.volumetricClouds ? [] : [{ ...d, params: { ...d.params, count: Q.clouds } }]));
-  scenery = buildScenery(sceneryDefs, { world, wind: () => currentWind, cloudBrightness: quality === 'low' ? 1 : 1.7 });
-  for (const s of scenery) scene.add(s.object);
+  scenery = buildScenery(sceneryDefs, { world, wind: () => currentWind, cloudBrightness: Q.look === 'basic' ? 1 : 1.7 });
+  for (const s of scenery) dynamicRoot.add(s.object);
+  setLoading(0.95, '光を当てています…');
+  await tick();
+  // 描くときに引っかからないよう、シェーダーは先に用意しておく
+  updateAttractCamera();
+  await look.compile(scene);
   setLoading(1, 'できました');
 
-  hangar = new Hangar(loadSettings(), audio);
+  hangar = new Hangar({ quality, ...loadSettings() }, audio);
   audio.volumes = { ...hangar.settings.volumes };
   hangar.onChange = () => {
     saveSettings(hangar.settings);
@@ -217,6 +266,10 @@ async function init() {
   setScreen('title');
   $('#loading').classList.add('hidden');
   void flushQueue();
+  // 選んである機体は、格納庫を開いたらすぐ見えるように先に読んでおく
+  preloadVehicle(vehicleById(hangar.settings.vehicle).shape, Q.vehicle)
+    .then((shape) => look.compile(shape))
+    .catch(() => undefined);
 }
 
 function renderTitle() {
@@ -247,18 +300,18 @@ function updatePreview() {
   const v = vehicleById(s.vehicle);
   passengersOnBoard = s.passengers.map((id) => passengerById(id, hangar.custom)).filter((p): p is PassengerDef => !!p);
   trail.setting = s.trail;
-  trail.baseWidth = Math.max(0.6, v.radius * 0.22);
+  trail.baseWidth = Math.max(0.45, v.radius * 0.2);
   const key = `${v.id}|${s.vehicleColor ?? ''}`;
   if (previewModel && key === previewKey) return;
-  if (previewModel) scene.remove(previewModel.group);
+  if (previewModel) dynamicRoot.remove(previewModel.group);
   if (!previewKey.startsWith(v.id + '|')) trail.clear();
   previewKey = key;
-  const m = buildVehicleModel(v.shape, s.vehicleColor ?? v.color);
+  const m = buildVehicleModel(v.shape, s.vehicleColor ?? v.color, Q.vehicle);
   m.group.rotation.order = 'YXZ';
   m.group.userData.radius = v.radius;
   m.group.userData.model = v.model;
   previewModel = m;
-  scene.add(m.group);
+  dynamicRoot.add(m.group);
 }
 
 function updateHangarPreview(dt: number) {
@@ -302,14 +355,14 @@ function startFlight() {
   const fuel = fuelById(s.fuel);
   const mode = modeById(s.mode);
   flight = new Flight(world, { vehicle, fuel, mode, seed: Math.floor(Math.random() * 100000) });
-  if (model) scene.remove(model.group);
-  model = buildVehicleModel(vehicle.shape, s.vehicleColor ?? vehicle.color);
+  if (model) dynamicRoot.remove(model.group);
+  model = buildVehicleModel(vehicle.shape, s.vehicleColor ?? vehicle.color, Q.vehicle);
   model.group.rotation.order = 'YXZ';
-  scene.add(model.group);
+  dynamicRoot.add(model.group);
   passengersOnBoard = s.passengers.map((id) => passengerById(id, hangar.custom)).filter((p): p is PassengerDef => !!p);
   trail.clear();
   trail.setting = s.trail;
-  trail.baseWidth = Math.max(0.6, vehicle.radius * 0.22);
+  trail.baseWidth = Math.max(0.45, vehicle.radius * 0.2);
   explosion.clear();
   rings.set(
     mode.checkpoints.map((_, i) => {
@@ -380,10 +433,14 @@ function handleEvents(ev: FlightEvent[]) {
       case 'allTargets':
         showMessage('全部割った ― 着陸してボーナス', 4);
         break;
-      case 'touchdown':
+      case 'touchdown': {
         recEvent(EVENT.touchdown);
         showMessage('接地', 1.2);
+        const { pos, vel } = flight!.craft;
+        const at = new THREE.Vector3(pos.x, world.surfaceHeight(pos.x, pos.z).height, pos.z);
+        explosion.touchdown(at, new THREE.Vector3(vel.x, 0, vel.z), flight!.setup.vehicle.radius, pavedDistance(pos.x, pos.z) < 0);
         break;
+      }
       case 'warning':
         recEvent(EVENT.warning);
         audio.sfx('warning');
@@ -542,7 +599,7 @@ function quitFlight() {
   paused = false;
   if (audio.ctx?.state === 'suspended') void audio.ctx.resume();
   $('#pause').classList.add('hidden');
-  if (model) scene.remove(model.group);
+  if (model) dynamicRoot.remove(model.group);
   model = null;
   flight = null;
   trail.clear();
@@ -586,7 +643,7 @@ $('#btn-evolution').addEventListener('click', () => $('#evolution').classList.re
 $('#btn-evolution-close').addEventListener('click', () => $('#evolution').classList.add('hidden'));
 $('#btn-start').addEventListener('click', startFlight);
 $('#btn-retry').addEventListener('click', () => {
-  if (model) scene.remove(model.group);
+  if (model) dynamicRoot.remove(model.group);
   startFlight();
 });
 $('#btn-to-hangar').addEventListener('click', quitFlight);
@@ -609,6 +666,7 @@ const tmpV = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 const camPos = new THREE.Vector3();
 let last = performance.now();
+let debugView: number[] | null = null;
 
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -653,20 +711,20 @@ function frame(now: number) {
   balloons.update(dt, clock);
   explosion.update(dt, currentWind);
   for (const s of scenery) s.update?.(dt, clock);
-  if (water) {
-    const nm = (water.material as THREE.MeshStandardMaterial).normalMap;
-    if (nm) nm.offset.set(clock * 0.004, clock * 0.0025);
-  }
   if (explosion.shake > 0) {
     const k = explosion.shake * explosion.shake * Math.min(1, 300 / Math.max(1, camera.position.distanceTo(focus)));
     camera.position.add(new THREE.Vector3((Math.random() - 0.5) * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k));
   }
-  updateSun();
+  if (debugView) {
+    camera.position.set(debugView[0], debugView[1], debugView[2]);
+    camera.lookAt(debugView[3], debugView[4], debugView[5]);
+  }
+  for (const p of parts) p.update?.(camera, clock);
+  updateFocus();
   updateNearPlane();
   look.render();
 }
 
-/** 影を落とす範囲を、いま見ている所に合わせて動かす（ちらつかないよう影の画素単位でそろえる） */
 /** 高いところから見るときは手前を切る距離を遠くし、遠くの奥行きの精度を上げる（地面や水面のちらつき防止） */
 function updateNearPlane() {
   if (!world) return;
@@ -678,20 +736,12 @@ function updateNearPlane() {
   }
 }
 
-/** 影を落とす範囲を、いま見ている所に合わせる。高く飛ぶほど広く */
-function updateSun() {
-  let half = Q.shadowHalf;
-  if ((screen === 'flying' || screen === 'result') && model) {
-    focus.copy(model.group.position);
-    const alt = world ? focus.y - world.terrainHeight(focus.x, focus.z) : 0;
-    half = THREE.MathUtils.clamp(Q.shadowHalf * 0.6 + alt * 1.5, Q.shadowHalf * 0.6, Q.shadowHalf * 3);
-  } else if (screen === 'hangar' && previewModel) {
-    focus.copy(previewModel.group.position);
-  } else {
-    focus.set(camera.position.x * 0.5, 30, camera.position.z * 0.5 + 100);
-    half = Q.shadowHalf * 3;
-  }
-  look.update(focus, half);
+/** 動く物の影を落とす中心を、いま見ている乗り物に合わせる */
+function updateFocus() {
+  const m = (screen === 'flying' || screen === 'result') && model ? model : screen === 'hangar' ? previewModel : null;
+  if (m) focus.copy(m.group.position);
+  else focus.set(camera.position.x * 0.5, 30, camera.position.z * 0.5 + 100);
+  look.update(focus, m ? Math.max(12, (m.group.userData.radius as number | undefined ?? 6) * 3) : 0);
 }
 
 function poseModel(m: VehicleModel, pos: THREE.Vector3 | { x: number; y: number; z: number }, yaw: number, pitch: number, roll: number, throttle: number, dt: number, idle: boolean) {
@@ -727,7 +777,7 @@ function updateFlightVisuals(dt: number) {
     const level = audio.passengerLevel();
     const color = autoTrailColor(clock);
     color.offsetHSL(0, 0, level * 0.15);
-    trail.update(dt, tail, right, color, level, f.phase === 'flying' && !c.onGround && model.group.visible);
+    trail.update(dt, tail, right, color, level, f.phase === 'flying' && !c.onGround && model.group.visible, currentWind);
   }
 
   // 影（真下の目安。実際の影は太陽の影）
@@ -775,7 +825,7 @@ function updateReplay(dt: number) {
     }
   }
   for (const fl of model.flames) fl.visible = pose.throttle > 0.1 && !atEnd;
-  replay.place(camera, pose, f.setup.vehicle.radius, (x, z) => world.surfaceHeight(x, z).height);
+  replay.place(camera, pose, f.setup.vehicle.radius, world);
   updateReplayLabel();
 }
 
@@ -905,6 +955,12 @@ function updateHud() {
 
 (window as unknown as { __tf: unknown }).__tf = {
   debug,
+  quality,
+  /** 見た目の確認や README の画像づくりで、カメラを決まった場所に置く（[x, y, z, 見る先の x, y, z]。null で戻す） */
+  view: (v: number[] | null) => {
+    debugView = v;
+  },
+  info: () => ({ ...renderer.info.render, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries }),
   /** テストや README の画像づくりで、飛行中の状態に触るため */
   flight: () => flight,
   state: () => ({
@@ -922,4 +978,5 @@ init().catch((e) => {
   console.error(e);
   debug.errors.push(String(e));
   setLoading(0, '読み込みに失敗しました。再読み込みしてください。');
+  failed = true;
 });
