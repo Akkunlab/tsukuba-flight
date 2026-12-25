@@ -1,4 +1,5 @@
 // API に届いたデータの検査。個人情報を受け取らないよう、決まった項目だけを取り出す。
+import { QUALITIES } from '../src/render/quality';
 
 export interface FlightRecord {
   id: string;
@@ -106,7 +107,7 @@ export function parseFlight(body: unknown): Result<FlightRecord> {
   const path = Array.isArray(b.path) ? b.path.slice(0, 1000).map(pt).filter((p): p is [number, number, number] => p !== null) : [];
   const end = pt(b.end) ?? path[path.length - 1] ?? [0, 0, 0];
   const x = (b.extra && typeof b.extra === 'object' ? b.extra : {}) as Record<string, unknown>;
-  const pick = (v: unknown, allowed: string[]) => (typeof v === 'string' && allowed.includes(v) ? v : 'other');
+  const pick = (v: unknown, allowed: readonly string[]) => (typeof v === 'string' && allowed.includes(v) ? v : 'other');
   return {
     ok: true,
     value: {
@@ -136,7 +137,7 @@ export function parseFlight(body: unknown): Result<FlightRecord> {
         trailMode: pick(x.trailMode, ['auto', 'custom']),
         trailStyle: pick(x.trailStyle, ['ribbon', 'rainbow', 'dots', 'sparkle']),
         vehicleColor: typeof x.vehicleColor === 'string' && COLOR.test(x.vehicleColor) ? x.vehicleColor : null,
-        quality: pick(x.quality, ['low', 'medium', 'high']),
+        quality: pick(x.quality, QUALITIES),
         cameraChanges: Math.round(n(x.cameraChanges, 0, 1e4) ?? 0),
         pauses: Math.round(n(x.pauses, 0, 1e4) ?? 0),
       },

@@ -1,5 +1,6 @@
 // サーバー API の安全まわりのテスト（D1 は簡単な偽物で代用）。
 import { describe, expect, it } from 'vitest';
+import { QUALITIES } from '../src/render/quality';
 import { parseFlight } from '../worker/validate';
 import { buildStats, type FlightRow } from '../worker/stats';
 import { handleApi, type Env } from '../worker/index';
@@ -64,6 +65,13 @@ describe('入力の検査', () => {
     if (r.ok) {
       expect(r.value.passengers).toEqual(['bees', 'synth']);
       expect(r.value.path).toHaveLength(2);
+    }
+  });
+
+  it('グラフィックの段階は、どれも記録に残る', () => {
+    for (const quality of QUALITIES) {
+      const r = parseFlight({ ...goodFlight, extra: { quality } });
+      expect(r.ok && r.value.extra.quality).toBe(quality);
     }
   });
 

@@ -1,5 +1,6 @@
 // サーバー（Cloudflare Worker）とのやりとりと、ブラウザ内の保存。
 // 個人情報は送らない。player id はこのブラウザで作ったランダムな文字列。
+import type { Quality } from '../render/quality';
 import type { CustomPassenger, TrailSetting } from '../content/types';
 
 const KEY_PLAYER = 'tf.player';
@@ -46,8 +47,8 @@ export interface Settings {
   trail: TrailSetting;
   vehicleColor: string | null;
   volumes: { master: number; engine: number; passengers: number };
-  /** 描画の重さ。未設定ならスマホ medium、パソコン high */
-  quality?: 'low' | 'medium' | 'high';
+  /** グラフィックの段階。未設定ならスマホ medium、パソコン high */
+  quality?: Quality;
 }
 
 export function loadSettings(): Partial<Settings> {

@@ -6,7 +6,7 @@ export interface HeightGrid {
   minZ: number;
   maxZ: number;
   size: number;
-  heights: number[];
+  heights: ArrayLike<number>;
 }
 
 export interface BuildingData {
@@ -20,6 +20,10 @@ export interface BuildingData {
   rs?: string;
   /** 中庭（輪郭の中の穴） */
   hl?: [number, number][][];
+  /** 鉄筋コンクリートなどの堅ろうな建物 */
+  s?: 1;
+  /** 屋根の形まである建物の番号。同じ番号の部分が集まって 1 棟になる */
+  m?: number;
 }
 
 /** 標高グリッドの範囲。高さそのものは国土地理院の標高タイルからその場で読み込む（src/world/dem.ts） */
@@ -56,6 +60,15 @@ export interface WorldData {
 export const RUNWAY = { x: 50, z: -1300, length: 1000, width: 45 };
 export const RUNWAY_START = { x: RUNWAY.x, z: RUNWAY.z + RUNWAY.length / 2 - 40 };
 export const PAD = { x: RUNWAY.x + 85, z: RUNWAY.z + RUNWAY.length / 2 - 60 };
+/** 飛行場の格納庫（中心・幅・奥行き）と管制塔（中心）。発着場から北へ飛び立つ道（x = PAD.x）をあけて置く。絵は src/world/airfieldProps.ts */
+export const HANGAR = { x: RUNWAY.x + 55, z: RUNWAY.z + 366, w: 30, d: 30 };
+export const TOWER = { x: RUNWAY.x - 48, z: RUNWAY.z + 400 };
+/** その当たり判定の箱（名前・中心・幅・奥行き・高さ） */
+const AIRFIELD: [string, number, number, number, number, number][] = [
+  ['格納庫', HANGAR.x, HANGAR.z, HANGAR.w, HANGAR.d, 10.2],
+  ['管制塔', TOWER.x, TOWER.z, 13, 9, 4.1],
+  ['管制塔', TOWER.x - 2.6, TOWER.z, 8, 8, 12.9],
+];
 /** 森の木の高さ（当たり判定） */
 export const TREE_HEIGHT = 13;
 
@@ -229,6 +242,8 @@ export class World {
   readonly data: WorldData;
   readonly obstacles: Obstacle[] = [];
   readonly runwayElevation: number;
+  /** 遠景の、画面に描いているとおりの高さ。地面を作った後に入る（無い間は標高のデータから読む） */
+  drawnFar: ((x: number, z: number) => number) | null = null;
   private grid = new Map<number, number[]>();
 
   constructor(data: WorldData) {
@@ -240,6 +255,11 @@ export class World {
       if (inRunwayArea((bb.minX + bb.maxX) / 2, (bb.minZ + bb.maxZ) / 2, 60)) continue;
       const base = this.terrainHeight((bb.minX + bb.maxX) / 2, (bb.minZ + bb.maxZ) / 2);
       this.add({ kind: 'building', name: b.n, base, top: base + b.h, poly: b.p, ...bb, src: b });
+    }
+    for (const [name, x, z, w, d, h] of AIRFIELD) {
+      const [minX, maxX, minZ, maxZ] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
+      const base = this.terrainHeight(x, z);
+      this.add({ kind: 'building', name, base, top: base + h, poly: [[minX, minZ], [maxX, minZ], [maxX, maxZ], [minX, maxZ]], minX, maxX, minZ, maxZ });
     }
     for (const w of data.woods) {
       // 滑走路と発射台の周り（離着陸の通り道）にかかる森は切り開く
@@ -275,7 +295,7 @@ export class World {
     if (x >= n.minX && x <= n.maxX && z >= n.minZ && z <= n.maxZ) {
       h = sampleGrid(n, x, z);
     } else {
-      h = sampleGrid(this.data.far, x, z);
+      h = this.drawnFar?.(x, z) ?? sampleGrid(this.data.far, x, z);
     }
     if (this.runwayElevation !== undefined) {
       const dx = Math.max(0, Math.abs(x - RUNWAY.x) - (RUNWAY.width / 2 + 60));
@@ -320,6 +340,16 @@ export class World {
       }
     }
     return null;
+  }
+
+  /** 2 点の間が、建物や森でさえぎられているか */
+  blocked(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): boolean {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 6);
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      if (this.hitTest(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, 1)) return true;
+    }
+    return false;
   }
 
   outOfBounds(x: number, z: number): boolean {
