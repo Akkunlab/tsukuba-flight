@@ -46,8 +46,9 @@ npm run evolve:pick                      # evolution/direction.json に「何を
 | --- | --- |
 | 乗り物を足す | `src/content/vehicles.ts`、見た目は `src/render/vehicleMesh.ts` の `SHAPES`（`make` に、three.js の部品で形を組む関数を書く）、アイコンは `src/ui/icons.ts` |
 | 燃料を足す | `src/content/fuels.ts` |
-| 搭乗者（音）を足す | `src/content/passengers.ts`（`SoundRecipe` を組む） |
-| エンジン音の種類を足す | `src/content/types.ts` の `EngineKind` と `src/audio/sound.ts` の `EngineSound` |
+| 搭乗者（音）を足す | `src/content/passengers.ts`（`SoundRecipe` を組む。`instrument` で録音済みの楽器を選ぶ） |
+| エンジン音の種類を足す | `src/content/types.ts` の `EngineKind`・`src/content/validate.ts` の `ENGINES`・`src/audio/engines.ts` の `ENGINES`（録音済みの音を選び、混ぜ方・高さ・大きさを書く） |
+| 新しい録音を足す | `scripts/data/README.md` の「音」の手順。音はコードで合成せず、録音できないときは今ある録音から選ぶ |
 | 景色を足す | `src/world/scenery.ts` の `SCENERY_BUILDERS` にビルダー、`src/content/scenery.ts` にデータ |
 | モードを足す | `src/content/modes.ts`（リングは `x, z`（m）と地面からの高さ `alt`、風船は `targets`） |
 | アイコンを足す | `src/ui/icons.ts` の `P`（24×24 の線画。`stroke="currentColor"`） |
@@ -66,7 +67,7 @@ npm run evolve:pick                      # evolution/direction.json に「何を
 テストは「壊れたら遊べない・危ない」ことだけに絞っている。調整や新しい要素の邪魔にならないよう、細かい挙動や値の上限は見ない。
 
 - id の重複がない。燃料・見た目（`SHAPES`）・景色の種類が、実在するものを指している。数値が NaN や負になっていない（`tests/content.test.ts`、`tests/render.test.ts`）
-- エンジン音の case 漏れは型チェックで落ちる（`src/audio/sound.ts` の `default`）
+- エンジン音の書き忘れは型チェックで落ちる（`src/audio/engines.ts` の `ENGINES`）。`src/audio/sounds.json` に載っている音のファイルがすべて `public/audio` にある（`tests/content.test.ts`）
 - 実際の地形で、乗り物ごとにどれか 1 つの燃料で、何もしなくても離陸できる（`tests/flight.test.ts`）
 - 滑走路と発射台の上に何もない。出典表示がある（`tests/world.test.ts`）
 - 不正な入力をはじく・個人情報らしき項目を保存しない・集計に自由入力の文字列が出ない（`tests/worker.test.ts`）

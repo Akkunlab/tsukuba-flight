@@ -53,7 +53,8 @@ WebGL（three.js） ・ パソコンとスマホ ・ インストール不要 �
 | 空飛ぶこたつ | 108 km/h | みかん付き |
 
 燃料は航空ガソリン・学食の天ぷら油・はちみつ・納豆・研究室のコーヒー・炭酸。パワーと持ちが変わります。
-搭乗者はハチの群れ・シンセ・クラリネット・ラッパ・ねこ・カエル・鐘・風鈴。自分で音色とメロディをつくることもできます。
+搭乗者はハチの群れ・シンセ・クラリネット・ラッパ・ねこ・カエル・鐘・風鈴など。自分で音色とメロディをつくることもできます。
+飛行音は機体ごとに違い、スロットル・速さ・旋回に合わせて変わります。
 
 ## 操作
 
@@ -81,12 +82,12 @@ WebGL（three.js） ・ パソコンとスマホ ・ インストール不要 �
 | **中** | 雲・外壁・木の描き方を簡単にして、空気のかすみ・影・水面の映り込みは残す | スマホ、ノートパソコン |
 | **低** | あらかじめ影を描き込んだ写真で立体感を出す | 古いパソコン |
 
-はじめて開くときの通信量は、「最高」と「高」が約 100 MB、「中」が約 37 MB、「低」が約 10 MB です。
+はじめて遊ぶときの通信量は「最高」と「高」が約 100 MB、「中」が約 39 MB、「低」が約 12 MB です。
 
 操縦の邪魔にならないよう、どの段階でも処理を軽くする工夫をしています。
 
 - **影は先に計算しておく**：太陽の向きが変わらないので、建物と木の影や建物のきわの暗がりをあらかじめ計算して画像にしてある
-- **遠い物は簡単に描く**：木は、近くでは葉を 1 枚ずつ描き、遠くではさまざまな角度から描いておいた絵に切り替える。建物や車も、離れるほど簡単な形にする
+- **遠い物は簡単に描く**：木は、近くでは葉の束を並べた立体にし、遠くではさまざまな角度から描いておいた絵に切り替える。建物や車も、離れるほど簡単な形にする
 - **まとめて描く**：同じ形の物は、1 回の命令でまとめて描く
 - **画像は圧縮したまま使う**：GPU がそのまま読める形式（KTX2）で保存し、カメラに近い所から順に、より細かい画像に差し替える
 - **重いときは自動で軽くする**：描画の遅れが続いたら解像度を少しずつ下げ、余裕ができたら元に戻す
@@ -127,6 +128,7 @@ npm run test:e2e   # ブラウザでの通しテスト
 - 建物の名前と一部の形・道・森・水域：© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors（[ODbL](https://opendatacommons.org/licenses/odbl/1-0/)）
 - 木・草・舗装の素材：[Poly Haven](https://polyhaven.com)・[ambientCG](https://ambientcg.com)（CC0。使った素材の一覧は [scripts/data/README.md](scripts/data/README.md)）
 - 雲のテクスチャ：[three-geospatial](https://github.com/takram-design-engineering/three-geospatial)（MIT）
+- 飛行音・風・効果音・楽器の音：AI（OpenAI の Sound）で作成。チェロは [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE)（CC0）、掛け声は [VOICEVOX Nemo](https://voicevox.hiroshiba.jp/nemo/)
 - 圧縮した画像（KTX2）の変換器：[Basis Universal](https://github.com/BinomialLLC/basis_universal) v1.50 © Binomial LLC（Apache License 2.0）。変換器に含まれる Zstandard は © Facebook, Inc.（BSD）。条文は [public/basis/](public/basis/)
 
 筑波大学とは関係のない非公式のファンゲームです。滑走路と発射台は架空のものです。

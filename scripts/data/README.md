@@ -1,6 +1,6 @@
-# 地図と見た目のデータの作り直し方
+# 地図・見た目・音のデータの作り直し方
 
-`public/data` の画像や立体モデルは、ここにある道具で作った。ゲームを動かすだけなら、作り直す必要はない。
+`public/data` の画像や立体モデルと `public/audio` の音はここにある道具で作った。ゲームを動かすだけなら、作り直す必要はない。
 
 - 使い方と出力の形式は、それぞれのファイルの先頭に書いてある
 - 取ってきた元のデータは `.cache/`（リポジトリには入れない）に置き、2 回目からはそれを使う
@@ -12,6 +12,7 @@
 - Python 3.12 と numpy・scipy・opencv-python・pillow・numba・shapely・OpenEXR
 - Node.js（はじめに `cd scripts/data && npm i`）
 - [KTX-Software](https://github.com/KhronosGroup/KTX-Software) の `ktx` コマンド（画像を GPU 用に圧縮する）
+- ffmpeg（音を作り直すときだけ）
 - Blender 4.2 と [gltfpack](https://github.com/zeux/meshoptimizer)（外壁・木・乗り物を作り直すときだけ）
 
 ## 地図のデータ
@@ -44,6 +45,23 @@
 「低」でだけ使う `near.jpg`・`far.jpg`・`trees/lite.webp` には、前の版の道具で作った物を使い続けている。今の道具では作り直せない。
 
 乗り物は、データを作らずコードだけでも足せる（`src/render/vehicleMesh.ts` の `make`）。
+
+## 音
+
+`public/audio/*.mp3` は、元の録音から使う所だけを `sound/build.py` で切り出したもの。区切りの位置は `src/audio/sounds.json` に書き出される。元の録音は `.cache/sound/raw` に置く。
+
+| 音 | 元の録音 |
+| --- | --- |
+| 飛行音・風・効果音・楽器・動物の声 | AI（OpenAI の Sound）で作った。AI に渡した注文は `sound/orders.json` |
+| チェロ | [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) の Cello Section（CC0） |
+| 「よーい」「スタート！」 | [VOICEVOX Nemo](https://voicevox.hiroshiba.jp/nemo/) の女声6 |
+
+同じ注文でも、同じ音にはならない。録音を替えたら、`sound/build.py` に書いてある区間（秒）も直す。
+
+音を足す手順：
+
+1. 録音を `.cache/sound/raw` に置き、`sound/build.py` の `LOOPS`（鳴らし続ける音）か `HITS`（1 回ずつ鳴らす音）に使う区間を書いてから、`sound/build.py` を実行する
+2. 飛行音は `src/audio/engines.ts` の `ENGINES`、楽器は `src/audio/player.ts` の `INSTRUMENTS`、効果音は `src/audio/sound.ts` の `EFFECTS` に足す
 
 ## 出典
 
